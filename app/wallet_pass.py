@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 
 from .config import get_settings, get_wallet_secret
+from .datepass_templates import get_template
 
 ASSET_DIR = Path(__file__).parent / "assets"
 PASS_ASSETS = ["icon.png", "icon@2x.png", "logo.png", "logo@2x.png"]
@@ -29,16 +30,27 @@ class WalletPassService:
     def _build_pass_json(self, invitation: dict[str, Any]) -> dict[str, Any]:
         if invitation.get("kind") == "memory":
             return self._build_memory_pass_json(invitation)
+        if invitation.get("kind") == "datepass" and invitation.get("status") == "completed":
+            return self._build_completed_pass_json(invitation)
 
         secret = get_wallet_secret()
         invitation_id = invitation["id"]
         status = invitation["status"]
+        template = get_template(invitation.get("template_id"))
         status_display = {
             "pending": "Waiting for Confirmation",
-            "accepted": "Confirmed ❤️",
-            "declined": "Declined 💔",
-        }[status]
-        accept_url = f"{self.settings.api_base_url}/accept/{invitation_id}"
+            "pending_payment": "Awaiting Payment",
+            "pending_response": "Waiting for Answer",
+            "accepted": "Confirmed",
+            "declined": "Declined",
+            "change_requested": "Change Requested",
+            "completed": "Completed",
+        }.get(status, status.replace("_", " ").title())
+        public_url = (
+            f"{self.settings.api_base_url}/d/{invitation_id}/{invitation['recipient_token']}"
+            if invitation.get("recipient_token")
+            else f"{self.settings.api_base_url}/accept/{invitation_id}"
+        )
         status_url = f"{self.settings.api_base_url}/status/{invitation_id}"
         decline_url = f"{self.settings.api_base_url}/decline/{invitation_id}"
 
@@ -50,14 +62,14 @@ class WalletPassService:
             "serialNumber": invitation_id,
             "description": "DatePass romantic invitation",
             "logoText": "DatePass",
-            "backgroundColor": "rgb(19, 22, 31)",
-            "foregroundColor": "rgb(255, 255, 255)",
-            "labelColor": "rgb(190, 195, 209)",
+            "backgroundColor": template.background,
+            "foregroundColor": template.foreground,
+            "labelColor": template.label,
             "relevantDate": invitation["invitation_date"],
             "barcodes": [
                 {
                     "format": "PKBarcodeFormatQR",
-                    "message": accept_url,
+                    "message": public_url,
                     "messageEncoding": "iso-8859-1",
                     "altText": "Scan to respond",
                 }
@@ -65,18 +77,18 @@ class WalletPassService:
             "boardingPass": {
                 "transitType": "PKTransitTypeGeneric",
                 "headerFields": [
-                    {"key": "flight", "label": "FLIGHT", "value": "FR-2026"}
+                    {"key": "flight", "label": "DATEPASS", "value": template.name.upper()}
                 ],
                 "primaryFields": [
-                    {"key": "origin", "label": "FROM", "value": "Friend Zone"},
-                    {"key": "destination", "label": "TO", "value": "Date Zone"},
+                    {"key": "origin", "label": "FROM", "value": template.origin},
+                    {"key": "destination", "label": "TO", "value": template.destination},
                 ],
                 "secondaryFields": [
                     {"key": "passenger", "label": "PASSENGER", "value": invitation["recipient_name"]},
                     {"key": "departure", "label": "DEPARTURE", "value": invitation["invitation_date"], "dateStyle": "PKDateStyleMedium", "timeStyle": "PKDateStyleShort"},
                 ],
                 "auxiliaryFields": [
-                    {"key": "seat", "label": "SEAT", "value": "Next to Franco"},
+                    {"key": "creator", "label": "WITH", "value": invitation.get("creator_name", "DatePass")},
                     {"key": "status", "label": "STATUS", "value": status_display},
                 ],
                 "backFields": [
@@ -85,6 +97,57 @@ class WalletPassService:
                     {"key": "status_url", "label": "CHECK STATUS", "value": status_url},
                     {"key": "decline_url", "label": "DECLINE INVITATION", "value": decline_url},
                     {"key": "privacy", "label": "PRIVACY", "value": "This pass contains a private invitation. Share it only with its intended passenger."},
+                ],
+            },
+        }
+
+    def _build_completed_pass_json(self, datepass: dict[str, Any]) -> dict[str, Any]:
+        secret = get_wallet_secret()
+        template = get_template(datepass.get("template_id"))
+        datepass_id = datepass["id"]
+        title = datepass.get("completed_title") or "DatePass Completed"
+        story = datepass.get("completed_message") or datepass.get("message", "")
+        return {
+            "formatVersion": 1,
+            "passTypeIdentifier": secret["pass_type_identifier"],
+            "teamIdentifier": secret["team_identifier"],
+            "organizationName": secret["organization_name"],
+            "serialNumber": datepass_id,
+            "description": "DatePass Completed commemorative pass",
+            "logoText": "DATEPASS COMPLETED",
+            "backgroundColor": template.background,
+            "foregroundColor": template.foreground,
+            "labelColor": template.label,
+            "relevantDate": datepass["invitation_date"],
+            "eventTicket": {
+                "headerFields": [
+                    {"key": "status", "label": "STATUS", "value": "COMPLETED"}
+                ],
+                "primaryFields": [
+                    {"key": "title", "label": "DATEPASS", "value": title.upper()}
+                ],
+                "secondaryFields": [
+                    {"key": "couple", "label": "FOR", "value": f"{datepass.get('creator_name', 'Creator')} + {datepass['recipient_name']}"},
+                    {
+                        "key": "date",
+                        "label": "DATE",
+                        "value": datepass["invitation_date"],
+                        "dateStyle": "PKDateStyleMedium",
+                        "timeStyle": "PKDateStyleShort",
+                    },
+                ],
+                "auxiliaryFields": [
+                    {"key": "place", "label": "PLACE", "value": datepass["place"]}
+                ],
+                "backFields": [
+                    {"key": "place_back", "label": "PLACE", "value": datepass["place"]},
+                    {"key": "story", "label": "MEMORY", "value": story},
+                    {"key": "serial", "label": "SERIAL NUMBER", "value": datepass_id},
+                    {
+                        "key": "share",
+                        "label": "SHARE",
+                        "value": f"{self.settings.api_base_url}/completed/{datepass_id}/{datepass['recipient_token']}",
+                    },
                 ],
             },
         }
@@ -225,7 +288,12 @@ class WalletPassService:
         return output.getvalue()
 
     def generate_and_store(self, invitation: dict[str, Any]) -> str:
-        filename = "datepass-memory.pkpass" if invitation.get("kind") == "memory" else "datepass.pkpass"
+        if invitation.get("kind") == "memory":
+            filename = "datepass-memory.pkpass"
+        elif invitation.get("kind") == "datepass" and invitation.get("status") == "completed":
+            filename = "datepass-completed.pkpass"
+        else:
+            filename = "datepass.pkpass"
         key = f"passes/{invitation['id']}/{filename}"
         self.s3.put_object(
             Bucket=self.settings.bucket_name,
@@ -240,6 +308,18 @@ class WalletPassService:
 
     def store_memory_photo(self, memory_id: str, photo: bytes, extension: str, content_type: str) -> str:
         key = f"memory-photos/{memory_id}/photo.{extension}"
+        self.s3.put_object(
+            Bucket=self.settings.bucket_name,
+            Key=key,
+            Body=photo,
+            ContentType=content_type,
+            CacheControl="private, max-age=3600",
+            ServerSideEncryption="AES256",
+        )
+        return key
+
+    def store_datepass_photo(self, datepass_id: str, index: int, photo: bytes, extension: str, content_type: str) -> str:
+        key = f"datepass-photos/{datepass_id}/{index}.{extension}"
         self.s3.put_object(
             Bucket=self.settings.bucket_name,
             Key=key,
@@ -272,3 +352,7 @@ class WalletPassService:
             },
             ExpiresIn=self.settings.presigned_url_ttl_seconds,
         )
+
+    def get_object_bytes(self, key: str) -> bytes:
+        response = self.s3.get_object(Bucket=self.settings.bucket_name, Key=key)
+        return response["Body"].read()

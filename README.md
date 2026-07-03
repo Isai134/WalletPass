@@ -1,6 +1,6 @@
 # DatePass
 
-DatePass creates signed Apple Wallet passes for romantic moments. Version 1 shipped as a geeky invitation boarding pass; the current product direction is DatePass Memories: one commemorative Wallet pass per date, saved as a private memory.
+DatePass creates signed Apple Wallet passes for romantic moments. Version 1 shipped as a geeky invitation boarding pass; the current product direction is a mobile web workflow: create a DatePass, share a private response link, collect the answer, unlock a day-of-date dynamic and generate a DatePass Completed with photos.
 
 ## Architecture
 
@@ -34,6 +34,17 @@ The stable shareable URL is `/pass/{id}`. It redirects to a short-lived S3 presi
 
 | Method | Path | Purpose |
 |---|---|---|
+| `GET` | `/create` | Mobile creator form for a new DatePass |
+| `POST` | `/api/datepasses` | Create a free or paid-demo DatePass and return public/manage links |
+| `GET` | `/d/{id}/{recipient_token}` | Public recipient page, no registration |
+| `POST` | `/api/datepasses/{id}/respond` | Accept, decline or propose a change |
+| `GET` | `/manage/{id}/{creator_token}` | Creator status page |
+| `GET` | `/checkout/demo/{id}/{creator_token}` | Demo checkout page for paid DatePasses |
+| `POST` | `/api/datepasses/{id}/payment/demo` | Mark a paid-demo DatePass as paid |
+| `GET` | `/complete/{id}/{recipient_token}` | Post-date photo upload form |
+| `POST` | `/api/datepasses/{id}/complete` | Upload one to three photos and create DatePass Completed |
+| `GET` | `/completed/{id}/{recipient_token}` | Completed preview with Wallet and share actions |
+| `GET` | `/completed/{id}/{recipient_token}/share.png` | Generated PNG share card |
 | `POST` | `/invite` | Create invitation, build signed pass and store it in S3 |
 | `GET` | `/admin/memories/new` | Private browser form for creating DatePass Memories |
 | `POST` | `/memories` | Create a commemorative memory pass from `multipart/form-data` |
@@ -46,9 +57,28 @@ The stable shareable URL is `/pass/{id}`. It redirects to a short-lived S3 presi
 | `GET` | `/api/status/{id}` | Always return invitation status as JSON |
 | `GET` | `/health` | Health check |
 
+## Mobile DatePass workflow
+
+Open the creator flow:
+
+```text
+https://your-api.example.com/prod/create
+```
+
+The creator selects a template, enters creator name, recipient name, date, time, place and message, then chooses `free` or `paid demo`.
+
+- Free DatePasses immediately enter `pending_response`.
+- Paid-demo DatePasses enter `pending_payment`; `/checkout/demo/{id}/{creator_token}` activates them and moves them to `pending_response`.
+- The recipient opens `/d/{id}/{recipient_token}` without registering and can accept, decline or propose a change.
+- The creator tracks status from `/manage/{id}/{creator_token}`.
+- On or after the date, accepted DatePasses expose the day-of-date dynamic and `/complete/{id}/{recipient_token}`.
+- Completion accepts one to three JPEG/PNG photos, stores them privately in S3, regenerates the Wallet pass as `datepass-completed.pkpass` and exposes a shareable PNG.
+
+The first completed photo is used for Wallet visual assets and the generated share image. All uploaded photos are available in the completed preview through short-lived presigned URLs.
+
 ## DatePass Memories
 
-Each memory uses a fresh UUID as `serialNumber`. Apple Wallet treats the pair `passTypeIdentifier + serialNumber` as the unique pass identity, so every date must have a different serial number to avoid replacing an older memory.
+Each memory or DatePass uses a fresh UUID as `serialNumber`. Apple Wallet treats the pair `passTypeIdentifier + serialNumber` as the unique pass identity, so every date must have a different serial number to avoid replacing an older memory.
 
 Open the browser form:
 
@@ -78,7 +108,7 @@ export DATEPASS_URL="https://hlstozop1b.execute-api.us-east-1.amazonaws.com/prod
 export CREATOR_API_KEY="$(
   python -c 'import json; print(json.load(open("secret.json"))["creator_api_key"])'
 )"
-export DATE_PHOTO="/home/eduardo-franco/Escritorio/Solertia/demos/datepass/FirstDateCoco.jpeg"
+export DATE_PHOTO="/absolute/path/to/your-date-photo.jpeg"
 
 test -f "$DATE_PHOTO"
 test "${#CREATOR_API_KEY}" -ge 32
@@ -99,7 +129,7 @@ Or use the guarded helper script:
 
 ```bash
 export DATEPASS_URL="https://hlstozop1b.execute-api.us-east-1.amazonaws.com/prod"
-export DATE_PHOTO="/home/eduardo-franco/Escritorio/Solertia/demos/datepass/FirstDateCoco.jpeg"
+export DATE_PHOTO="/absolute/path/to/your-date-photo.jpeg"
 ./scripts/create_memory.sh
 ```
 
@@ -145,8 +175,8 @@ pip install -r infra/requirements.txt
 aws configure
 cdk bootstrap
 export DATEPASS_API_BASE_URL="https://hlstozop1b.execute-api.us-east-1.amazonaws.com/prod"
-cdk diff --output cdk.out-chat
-cdk deploy --output cdk.out-chat
+cdk diff
+cdk deploy
 ```
 
 Without a custom domain, CDK injects the generated API Gateway stage URL into the Lambda automatically. For a custom domain, export `DATEPASS_API_BASE_URL=https://date.example.com` before deployment so links embedded inside Wallet passes use that domain.
@@ -186,7 +216,7 @@ manifest.json
 signature
 ```
 
-Memory passes include `strip.png` or `strip.jpg` when a photo is uploaded through `/memories`.
+Memory and completed passes include Wallet image assets when photos are uploaded.
 
 ## Tests
 

@@ -29,6 +29,32 @@ class InvitationRepository:
             ExpressionAttributeValues={":key": pass_s3_key, ":now": utc_now_iso()},
         )
 
+    def update_fields(self, invitation_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+        if not updates:
+            return self.get(invitation_id)
+        now = utc_now_iso()
+        expression_names = {"#updated_at": "updated_at"}
+        expression_values: dict[str, Any] = {":updated_at": now}
+        assignments = ["#updated_at = :updated_at"]
+        for index, (field, value) in enumerate(updates.items()):
+            name_key = f"#field{index}"
+            value_key = f":value{index}"
+            expression_names[name_key] = field
+            expression_values[value_key] = value
+            assignments.append(f"{name_key} = {value_key}")
+        try:
+            response = self._table.update_item(
+                Key={"id": invitation_id},
+                ConditionExpression=Attr("id").exists(),
+                UpdateExpression="SET " + ", ".join(assignments),
+                ExpressionAttributeNames=expression_names,
+                ExpressionAttributeValues=expression_values,
+                ReturnValues="ALL_NEW",
+            )
+            return response.get("Attributes")
+        except self._table.meta.client.exceptions.ConditionalCheckFailedException:
+            return None
+
     def respond(self, invitation_id: str, status: InvitationStatus) -> dict[str, Any] | None:
         now = utc_now_iso()
         timestamp_field = "accepted_at" if status == InvitationStatus.accepted else "declined_at"

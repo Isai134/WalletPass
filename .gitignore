@@ -2,9 +2,13 @@
 __pycache__/
 *.pyc
 cdk.out/
+cdk.out-chat/
+cdk.out-codex/
+.pytest_cache/
 .env
 secret.json
 *.pem
 *.p12
 *.cer
+*.broken
 .DS_Store

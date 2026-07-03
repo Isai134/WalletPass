@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import re
-from io import BytesIO
 from dataclasses import dataclass
+from io import BytesIO
+import re
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
 PHOTO_MAX_BYTES = 10 * 1024 * 1024
 
@@ -82,3 +82,68 @@ def build_wallet_photo_assets(data: bytes) -> dict[str, bytes]:
         "thumbnail@2x.png": _png_bytes(_center_crop(image, (180, 180))),
         "thumbnail@3x.png": _png_bytes(_center_crop(image, (270, 270))),
     }
+
+
+def _wrapped_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
+    words = text.split()
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if draw.textlength(candidate, font=font) <= max_width or not current:
+            current = candidate
+        else:
+            lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines
+
+
+def build_completed_share_image(datepass: dict, photo_data: bytes | None = None) -> bytes:
+    width, height = 1080, 1920
+    image = Image.new("RGB", (width, height), "#151820")
+    draw = ImageDraw.Draw(image)
+    accent = datepass.get("template_accent", "#ffb4a2")
+    draw.rectangle((0, 0, width, height), fill="#151820")
+    draw.rectangle((0, 0, width, 22), fill=accent)
+
+    if photo_data:
+        try:
+            with Image.open(BytesIO(photo_data)) as source:
+                photo = ImageOps.exif_transpose(source).convert("RGB")
+                image.paste(_center_crop(photo, (920, 920)), (80, 140))
+        except (UnidentifiedImageError, OSError):
+            draw.rounded_rectangle((80, 140, 1000, 1060), radius=44, fill="#262b36")
+    else:
+        draw.rounded_rectangle((80, 140, 1000, 1060), radius=44, fill="#262b36")
+
+    font = ImageFont.load_default()
+    large = ImageFont.load_default(size=72)
+    medium = ImageFont.load_default(size=42)
+    small = ImageFont.load_default(size=30)
+
+    y = 1140
+    draw.text((80, y), "DatePass Completed", fill=accent, font=medium)
+    y += 78
+    title = datepass.get("completed_title") or datepass.get("title") or "Our Date"
+    for line in _wrapped_lines(draw, title, large, 920)[:3]:
+        draw.text((80, y), line, fill="#ffffff", font=large)
+        y += 86
+    y += 18
+    meta = f"{datepass.get('creator_name', 'Creator')} + {datepass.get('recipient_name', 'Guest')}"
+    draw.text((80, y), meta, fill="#d9dde8", font=medium)
+    y += 62
+    place = datepass.get("place", "")
+    if place:
+        draw.text((80, y), place, fill="#aeb6c8", font=small)
+        y += 52
+    story = datepass.get("completed_message") or datepass.get("message", "")
+    for line in _wrapped_lines(draw, story, small, 920)[:5]:
+        draw.text((80, y), line, fill="#d9dde8", font=small)
+        y += 42
+
+    draw.text((80, 1790), "datepass", fill="#aeb6c8", font=small)
+    output = BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()

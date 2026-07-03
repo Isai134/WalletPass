@@ -13,6 +13,20 @@ class InvitationStatus(str, Enum):
     declined = "declined"
 
 
+class DatePassStatus(str, Enum):
+    pending_payment = "pending_payment"
+    pending_response = "pending_response"
+    accepted = "accepted"
+    declined = "declined"
+    change_requested = "change_requested"
+    completed = "completed"
+
+
+class DatePassPlan(str, Enum):
+    free = "free"
+    paid = "paid"
+
+
 class InviteCreate(BaseModel):
     recipient_name: str = Field(min_length=1, max_length=80)
     date: datetime
@@ -58,6 +72,29 @@ class MemoryCreate(BaseModel):
         return value
 
 
+class DatePassCreate(BaseModel):
+    template_id: str = Field(min_length=1, max_length=40)
+    creator_name: str = Field(min_length=1, max_length=80)
+    creator_contact: str = Field(default="", max_length=120)
+    recipient_name: str = Field(min_length=1, max_length=80)
+    date: datetime
+    place: str = Field(min_length=1, max_length=140)
+    message: str = Field(default="", max_length=600)
+    plan: DatePassPlan = DatePassPlan.free
+
+    @field_validator("template_id", "creator_name", "creator_contact", "recipient_name", "place", "message")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("date")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("date must include a timezone offset, for example 2026-06-14T20:00:00-06:00")
+        return value
+
+
 class InviteResponse(BaseModel):
     id: str
     status: InvitationStatus
@@ -75,8 +112,26 @@ class MemoryResponse(BaseModel):
     preview_url: str
 
 
+class DatePassCreateResponse(BaseModel):
+    id: str
+    status: DatePassStatus
+    plan: DatePassPlan
+    public_url: str
+    manage_url: str
+    pass_url: str
+    checkout_url: str | None = None
+
+
+class DatePassCompletedResponse(BaseModel):
+    id: str
+    status: DatePassStatus
+    pass_url: str
+    completed_url: str
+    share_image_url: str
+
+
 class RespondBody(BaseModel):
-    action: Literal["accept", "decline"]
+    action: Literal["accept", "decline", "propose"]
 
 
 def utc_now_iso() -> str:
