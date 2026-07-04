@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -54,6 +55,20 @@ def _clean_fields(value: dict[str, str]) -> dict[str, str]:
     return cleaned
 
 
+def _clean_wallet_date(value: str) -> str:
+    """Wallet requires W3C/ISO 8601 dates with a timezone offset."""
+    value = value.strip()
+    if not value:
+        return value
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("dates must be ISO 8601, for example 2026-12-31T23:59:00-06:00") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("dates must include a timezone offset")
+    return value
+
+
 class B2BPassCreate(BaseModel):
     product_id: str = Field(min_length=1, max_length=60)
     fields: dict[str, str] = Field(default_factory=dict)
@@ -67,6 +82,21 @@ class B2BPassCreate(BaseModel):
     @classmethod
     def bounded_fields(cls, value: dict[str, str]) -> dict[str, str]:
         return _clean_fields(value)
+
+    @field_validator("expiration_date", "relevant_date")
+    @classmethod
+    def wallet_dates(cls, value: str) -> str:
+        return _clean_wallet_date(value)
+
+    @field_validator("barcode_message")
+    @classmethod
+    def latin1_barcode(cls, value: str) -> str:
+        value = value.strip()
+        try:
+            value.encode("iso-8859-1")
+        except UnicodeEncodeError as exc:
+            raise ValueError("barcode_message must be ISO-8859-1 encodable") from exc
+        return value
 
 
 class B2BPassResponse(BaseModel):
@@ -86,3 +116,8 @@ class B2BPassUpdate(BaseModel):
     @classmethod
     def bounded_fields(cls, value: dict[str, str]) -> dict[str, str]:
         return _clean_fields(value)
+
+    @field_validator("expiration_date")
+    @classmethod
+    def wallet_dates(cls, value: str) -> str:
+        return _clean_wallet_date(value)

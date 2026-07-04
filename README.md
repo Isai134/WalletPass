@@ -57,6 +57,22 @@ The stable shareable URL is `/pass/{id}`. It redirects to a short-lived S3 presi
 | `GET` | `/api/status/{id}` | Always return invitation status as JSON |
 | `GET` | `/health` | Health check |
 
+### B2B platform API
+
+DatePass also works as a multi-tenant Wallet-pass platform for pilates studios, gyms, wellness/beauty studios, event organizers and loyalty programs.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/b2b/products` | none | List the pass product catalog (id, vertical, Wallet style) |
+| `POST` | `/api/b2b/tenants` | `X-DatePass-Creator-Key` | Register a business tenant; returns its API key exactly once (only a SHA-256 hash is stored) |
+| `POST` | `/api/b2b/passes` | `X-Tenant-Id` + `X-Tenant-Key` | Create a pass instance for a catalog product |
+| `POST` | `/api/b2b/passes/{id}/update` | `X-Tenant-Id` + `X-Tenant-Key` | Merge field updates (e.g. decrement remaining classes) and regenerate the `.pkpass` |
+| `GET` | `/b2b/passes/{id}/{share_token}` | share token in URL | Approximate mobile preview with an "Add to Apple Wallet" action |
+
+Products: `datepass_invitation` (boardingPass), `datepass_completed` (eventTicket), `pilates_membership`, `pilates_class_pack`, `gym_membership`, `wellness_package`, `loyalty_card` (storeCard), `gym_day_pass`, `event_ticket` (eventTicket) and `coupon` (coupon). Each product defines its field schema, default colors and default terms in `app/b2b_catalog.py`; unknown products or missing required fields return `422`.
+
+Browser previews are intentionally approximate: Apple Wallet controls the final pass rendering on iOS, and the preview page states this.
+
 ## Mobile DatePass workflow
 
 Open the creator flow:
@@ -229,6 +245,8 @@ python -m pytest -q
 ```
 
 `manifest.json` hashes each pass source file. `signature` is a detached PKCS #7 signature containing the Apple WWDR intermediate certificate. The `.pkpass` file is a ZIP bundle with no parent directory.
+
+The suite never needs AWS or real Apple certificates: AWS calls are faked, and the B2B bundle test signs with an ephemeral self-signed certificate generated in-process. Passes signed that way will not be accepted by iOS; they only validate bundle structure.
 
 ## Updating the pass
 

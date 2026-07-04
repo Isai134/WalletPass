@@ -193,6 +193,30 @@ def test_preview_requires_valid_share_token(client):
     assert client.get(f"/b2b/passes/{created['id']}/not-the-token").status_code == 404
 
 
+def test_malformed_wallet_dates_return_422(client):
+    tenant = create_tenant(client)
+    payload = {
+        "product_id": "coupon",
+        "fields": {"offer": "2x1"},
+        "expiration_date": "31/12/2026",
+    }
+    assert client.post("/api/b2b/passes", json=payload, headers=tenant_headers(tenant)).status_code == 422
+    payload["expiration_date"] = "2026-12-31T23:59:00"  # sin zona horaria
+    assert client.post("/api/b2b/passes", json=payload, headers=tenant_headers(tenant)).status_code == 422
+    payload["expiration_date"] = "2026-12-31T23:59:00-06:00"
+    assert client.post("/api/b2b/passes", json=payload, headers=tenant_headers(tenant)).status_code == 200
+
+
+def test_non_latin1_barcode_message_returns_422(client):
+    tenant = create_tenant(client)
+    payload = {
+        "product_id": "loyalty_card",
+        "fields": {"member_name": "Ana", "balance": "10"},
+        "barcode_message": "会員-0042",
+    }
+    assert client.post("/api/b2b/passes", json=payload, headers=tenant_headers(tenant)).status_code == 422
+
+
 def test_legacy_health_still_works(client):
     response = client.get("/health")
     assert response.json() == {"ok": True, "service": "datepass"}
