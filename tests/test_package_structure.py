@@ -48,7 +48,7 @@ def test_memory_pass_uses_event_ticket(monkeypatch):
     assert pass_json["eventTicket"]["backFields"][1]["label"] == "OUR STORY"
 
 
-def test_memory_pkpass_includes_uploaded_photo(monkeypatch):
+def test_memory_pkpass_includes_uploaded_photo(monkeypatch, tmp_path):
     monkeypatch.setattr(
         "app.wallet_pass.get_wallet_secret",
         lambda: {
@@ -85,7 +85,7 @@ def test_memory_pkpass_includes_uploaded_photo(monkeypatch):
         }
     )
 
-    pkpass_path = Path("/tmp/test-memory.pkpass")
+    pkpass_path = tmp_path / "test-memory.pkpass"
     pkpass_path.write_bytes(bundle)
     with zipfile.ZipFile(pkpass_path) as archive:
         assert "background.png" in archive.namelist()
