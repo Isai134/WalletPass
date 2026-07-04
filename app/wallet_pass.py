@@ -14,6 +14,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 
+from .b2b_pass import build_b2b_pass_json
 from .config import get_settings, get_wallet_secret
 from .datepass_templates import get_template
 
@@ -28,6 +29,15 @@ class WalletPassService:
         self.s3 = boto3.client("s3", region_name=settings.aws_region)
 
     def _build_pass_json(self, invitation: dict[str, Any]) -> dict[str, Any]:
+        if invitation.get("kind") == "b2b_pass":
+            secret = get_wallet_secret()
+            return build_b2b_pass_json(
+                invitation,
+                pass_type_identifier=secret["pass_type_identifier"],
+                team_identifier=secret["team_identifier"],
+                organization_name=secret["organization_name"],
+                api_base_url=self.settings.api_base_url,
+            )
         if invitation.get("kind") == "memory":
             return self._build_memory_pass_json(invitation)
         if invitation.get("kind") == "datepass" and invitation.get("status") == "completed":
@@ -288,7 +298,9 @@ class WalletPassService:
         return output.getvalue()
 
     def generate_and_store(self, invitation: dict[str, Any]) -> str:
-        if invitation.get("kind") == "memory":
+        if invitation.get("kind") == "b2b_pass":
+            filename = f"{invitation['product_id'].replace('_', '-')}.pkpass"
+        elif invitation.get("kind") == "memory":
             filename = "datepass-memory.pkpass"
         elif invitation.get("kind") == "datepass" and invitation.get("status") == "completed":
             filename = "datepass-completed.pkpass"
