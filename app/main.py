@@ -35,11 +35,15 @@ app.add_middleware(
     allow_origins=settings.cors_allow_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "X-DatePass-Creator-Key"],
+    allow_headers=["Content-Type", "X-DatePass-Creator-Key", "X-Tenant-Id", "X-Tenant-Key"],
 )
 
 repo = InvitationRepository()
 wallet = WalletPassService()
+
+from .b2b_routes import router as b2b_router  # noqa: E402  (needs app + repo/wallet defined)
+
+app.include_router(b2b_router)
 
 
 def creator_auth(x_datepass_creator_key: Annotated[str | None, Header()] = None) -> None:
