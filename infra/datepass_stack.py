@@ -97,7 +97,7 @@ class DatePassStack(Stack):
         certificate_arn = os.getenv("DATEPASS_ACM_CERTIFICATE_ARN")
         hosted_zone_id = os.getenv("DATEPASS_HOSTED_ZONE_ID")
         hosted_zone_name = os.getenv("DATEPASS_HOSTED_ZONE_NAME")
-        if all([domain_name, certificate_arn, hosted_zone_id, hosted_zone_name]):
+        if domain_name and certificate_arn:
             certificate = acm.Certificate.from_certificate_arn(self, "ApiCertificate", certificate_arn)
             custom_domain = apigateway.DomainName(
                 self,
@@ -107,17 +107,19 @@ class DatePassStack(Stack):
                 endpoint_type=apigateway.EndpointType.EDGE,
             )
             apigateway.BasePathMapping(self, "BasePathMapping", domain_name=custom_domain, rest_api=api)
-            zone = route53.HostedZone.from_hosted_zone_attributes(
-                self, "HostedZone", hosted_zone_id=hosted_zone_id, zone_name=hosted_zone_name
-            )
-            route53.ARecord(
-                self,
-                "AliasRecord",
-                zone=zone,
-                record_name=domain_name,
-                target=route53.RecordTarget.from_alias(route53_targets.ApiGatewayDomain(custom_domain)),
-            )
+            if hosted_zone_id and hosted_zone_name:
+                zone = route53.HostedZone.from_hosted_zone_attributes(
+                    self, "HostedZone", hosted_zone_id=hosted_zone_id, zone_name=hosted_zone_name
+                )
+                route53.ARecord(
+                    self,
+                    "AliasRecord",
+                    zone=zone,
+                    record_name=domain_name,
+                    target=route53.RecordTarget.from_alias(route53_targets.ApiGatewayDomain(custom_domain)),
+                )
             CfnOutput(self, "PublicUrl", value=f"https://{domain_name}")
+            CfnOutput(self, "ApiGatewayDomainTarget", value=custom_domain.domain_name_alias_domain_name)
         else:
             CfnOutput(self, "PublicUrl", value=api.url)
 

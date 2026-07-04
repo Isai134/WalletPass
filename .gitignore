@@ -5,6 +5,8 @@ cdk.out/
 cdk.out-chat/
 cdk.out-codex/
 .pytest_cache/
+.cache/
+.docker/
 .env
 secret.json
 *.pem
