@@ -68,10 +68,23 @@ DatePass also works as a multi-tenant Wallet-pass platform for pilates studios, 
 | `POST` | `/api/b2b/passes` | `X-Tenant-Id` + `X-Tenant-Key` | Create a pass instance for a catalog product |
 | `POST` | `/api/b2b/passes/{id}/update` | `X-Tenant-Id` + `X-Tenant-Key` | Merge field updates (e.g. decrement remaining classes) and regenerate the `.pkpass` |
 | `GET` | `/b2b/passes/{id}/{share_token}` | share token in URL | Approximate mobile preview with an "Add to Apple Wallet" action |
+| `GET` | `/b2b/passes/{id}/{share_token}/download` | share token in URL | Redirect to a short-lived `.pkpass` download URL |
+
+B2B items are not reachable through the legacy routes: `/pass/{id}`, `/status/{id}` and `/api/respond/{id}` return 404 for `b2b_pass` and `tenant` items, so possession of a pass id (printed in the QR/serial) is never enough to download or mutate a business pass.
 
 Products: `datepass_invitation` (boardingPass), `datepass_completed` (eventTicket), `pilates_membership`, `pilates_class_pack`, `gym_membership`, `wellness_package`, `loyalty_card` (storeCard), `gym_day_pass`, `event_ticket` (eventTicket) and `coupon` (coupon). Each product defines its field schema, default colors and default terms in `app/b2b_catalog.py`; unknown products or missing required fields return `422`.
 
 Browser previews are intentionally approximate: Apple Wallet controls the final pass rendering on iOS, and the preview page states this.
+
+### Visual themes and assets per vertical
+
+Each vertical ships a curated palette (`app/b2b_catalog.py`), preview theme tokens (`app/b2b_themes.py`) and placeholder Wallet assets under `app/assets/verticals/{vertical}/`, generated locally with `python scripts/generate_vertical_assets.py` (no external services). B2B bundles prefer the vertical's `icon`/`logo` and add `strip` images for storeCard/coupon/eventTicket styles; missing vertical assets fall back to the generic ones.
+
+Recommended asset sizes (@1x/@2x): icon 29×29/58×58 (required), logo 160×50/320×100, strip 375×144/750×288 for storeCard/coupon and 375×98/750×196 for eventTicket (an eventTicket with a strip must not also ship `background.png`). Wallet also supports thumbnail 90×90 (generic) and background 180×220 (eventTicket), not shipped by default. When a pass carries an uploaded photo strip, the vertical placeholder strip is omitted.
+
+For production, replace the preview's "Agregar a Apple Wallet" button with Apple's official Add to Apple Wallet badge (downloadable from developer.apple.com) — Apple's marketing guidelines require the official artwork.
+
+Apple Wallet limitations to keep in mind: iOS controls typography, spacing and truncation; strip images are ignored on boardingPass; `backgroundColor` may be ignored where a strip is shown; header fields truncate aggressively (the API caps header values at 14 characters, primary at 40, secondary/auxiliary at 28); and pixel-perfect parity with the web preview is impossible by design.
 
 ## Mobile DatePass workflow
 

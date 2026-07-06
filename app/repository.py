@@ -22,6 +22,22 @@ class InvitationRepository:
         response = self._table.get_item(Key={"id": invitation_id}, ConsistentRead=True)
         return response.get("Item")
 
+    def delete(self, item_id: str) -> None:
+        self._table.delete_item(Key={"id": item_id})
+
+    def list_by_tenant(self, tenant_id: str, kind: str = "b2b_pass") -> list[dict[str, Any]]:
+        # MVP: filtered scan. The table is keyed by id only; a tenant_id GSI is
+        # the planned upgrade once pass volume makes scans expensive (see infra TODO).
+        items: list[dict[str, Any]] = []
+        kwargs: dict[str, Any] = {"FilterExpression": Attr("tenant_id").eq(tenant_id) & Attr("kind").eq(kind)}
+        while True:
+            response = self._table.scan(**kwargs)
+            items.extend(response.get("Items", []))
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                return items
+            kwargs["ExclusiveStartKey"] = last_key
+
     def set_pass_key(self, invitation_id: str, pass_s3_key: str) -> None:
         self._table.update_item(
             Key={"id": invitation_id},
@@ -61,7 +77,8 @@ class InvitationRepository:
         try:
             response = self._table.update_item(
                 Key={"id": invitation_id},
-                ConditionExpression=Attr("id").exists(),
+                # legacy invitations only: memory/datepass/b2b/tenant items all carry a kind
+                ConditionExpression=Attr("id").exists() & Attr("kind").not_exists(),
                 UpdateExpression=f"SET #status = :status, updated_at = :now, {timestamp_field} = :now",
                 ExpressionAttributeNames={"#status": "status"},
                 ExpressionAttributeValues={":status": status.value, ":now": now},

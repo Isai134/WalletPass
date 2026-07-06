@@ -10,6 +10,11 @@ from dataclasses import dataclass
 from enum import Enum
 
 
+# Wallet truncates long values on the card face; caps keep every zone legible
+# on a 4.7" screen. Back fields scroll, so they stay generous.
+LOCATION_VALUE_MAX = {"header": 14, "primary": 40, "secondary": 28, "auxiliary": 28, "back": 1000}
+
+
 class PassStyle(str, Enum):
     boarding_pass = "boardingPass"
     event_ticket = "eventTicket"
@@ -48,29 +53,59 @@ class PassProduct:
     supports_photo_assets: bool = False
 
 
-_MEMBER_FIELDS = (
-    FieldSpec("member_name", "MEMBER", "primary", required=True),
+# Business verticals ship Spanish-first copy; the two romantic products keep
+# the legacy English branding of the original DatePass.
+# Header labels stay short: Wallet renders them next to the logo and truncates
+# aggressively on smaller devices.
+_PILATES_MEMBER_FIELDS = (
+    FieldSpec("member_name", "MIEMBRO", "primary", required=True),
     FieldSpec("tier", "PLAN", "secondary"),
-    FieldSpec("member_since", "SINCE", "secondary"),
-    FieldSpec("expires", "EXPIRES", "auxiliary"),
-    FieldSpec("terms", "TERMS", "back"),
+    FieldSpec("next_class", "PRÓXIMA CLASE", "secondary"),
+    FieldSpec("expires", "VENCE", "auxiliary"),
+    FieldSpec("member_since", "DESDE", "auxiliary"),
+    FieldSpec("benefits", "BENEFICIOS", "back"),
+    FieldSpec("terms", "TÉRMINOS", "back"),
 )
 
-_PACK_FIELDS = (
-    FieldSpec("member_name", "MEMBER", "primary", required=True),
-    FieldSpec("remaining", "CLASSES LEFT", "header", required=True),
-    FieldSpec("pack_size", "PACK", "secondary"),
-    FieldSpec("expires", "EXPIRES", "auxiliary"),
-    FieldSpec("terms", "TERMS", "back"),
+_GYM_MEMBER_FIELDS = (
+    FieldSpec("member_name", "MIEMBRO", "primary", required=True),
+    FieldSpec("tier", "PLAN", "secondary"),
+    FieldSpec("checkins", "CHECK-INS", "secondary"),
+    FieldSpec("expires", "VENCE", "auxiliary"),
+    FieldSpec("member_since", "DESDE", "auxiliary"),
+    FieldSpec("benefits", "BENEFICIOS", "back"),
+    FieldSpec("terms", "TÉRMINOS", "back"),
 )
 
+_CLASS_PACK_FIELDS = (
+    FieldSpec("member_name", "MIEMBRO", "primary", required=True),
+    FieldSpec("remaining", "CLASES", "header", required=True),
+    FieldSpec("pack_size", "PAQUETE", "secondary"),
+    FieldSpec("next_class", "PRÓXIMA CLASE", "secondary"),
+    FieldSpec("expires", "VENCE", "auxiliary"),
+    FieldSpec("terms", "TÉRMINOS", "back"),
+)
+
+_SESSION_PACK_FIELDS = (
+    FieldSpec("member_name", "CLIENTE", "primary", required=True),
+    FieldSpec("remaining", "SESIONES", "header", required=True),
+    FieldSpec("treatment", "TRATAMIENTO", "secondary"),
+    FieldSpec("next_appointment", "PRÓXIMA CITA", "secondary"),
+    FieldSpec("expires", "VENCE", "auxiliary"),
+    FieldSpec("benefits", "BENEFICIOS", "back"),
+    FieldSpec("terms", "TÉRMINOS", "back"),
+)
+
+# eventTicket shows at most 4 combined secondary+auxiliary fields on the card;
+# venue moves to the back so zone/seat stay visible.
 _TICKET_FIELDS = (
-    FieldSpec("event_name", "EVENT", "primary", required=True),
-    FieldSpec("attendee_name", "ATTENDEE", "secondary", required=True),
-    FieldSpec("event_date", "DATE", "secondary"),
-    FieldSpec("venue", "VENUE", "auxiliary"),
-    FieldSpec("seat", "SEAT", "auxiliary"),
-    FieldSpec("terms", "TERMS", "back"),
+    FieldSpec("event_name", "EVENTO", "primary", required=True),
+    FieldSpec("attendee_name", "ASISTENTE", "secondary", required=True),
+    FieldSpec("event_date", "FECHA", "secondary"),
+    FieldSpec("zone", "ZONA", "auxiliary"),
+    FieldSpec("seat", "ASIENTO", "auxiliary"),
+    FieldSpec("venue", "LUGAR", "back"),
+    FieldSpec("terms", "TÉRMINOS", "back"),
 )
 
 
@@ -111,104 +146,104 @@ PRODUCTS: tuple[PassProduct, ...] = (
     PassProduct(
         product_id="pilates_membership",
         vertical="pilates",
-        display_name="Pilates Membership",
-        description="Recurring pilates studio membership card.",
+        display_name="Membresía de Pilates",
+        description="Tarjeta de membresía recurrente para estudio de pilates.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(43, 45, 66)", "rgb(255, 255, 255)", "rgb(190, 227, 219)"),
-        field_schema=_MEMBER_FIELDS,
-        default_terms="Membership is personal and non-transferable. Present this pass at check-in.",
+        default_colors=ColorScheme("rgb(242, 236, 228)", "rgb(59, 50, 43)", "rgb(122, 90, 60)"),
+        field_schema=_PILATES_MEMBER_FIELDS,
+        default_terms="La membresía es personal e intransferible. Presenta este pase en recepción.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="pilates_class_pack",
         vertical="pilates",
-        display_name="Pilates Class Pack",
-        description="Prepaid pack of pilates classes with remaining-class balance.",
+        display_name="Paquete de Clases de Pilates",
+        description="Paquete prepagado de clases con saldo de clases restantes.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(43, 45, 66)", "rgb(255, 255, 255)", "rgb(190, 227, 219)"),
-        field_schema=_PACK_FIELDS,
-        default_terms="Classes expire on the date shown. Present this pass at check-in.",
+        default_colors=ColorScheme("rgb(242, 236, 228)", "rgb(59, 50, 43)", "rgb(122, 90, 60)"),
+        field_schema=_CLASS_PACK_FIELDS,
+        default_terms="Las clases vencen en la fecha indicada. Presenta este pase al llegar.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="gym_membership",
         vertical="gym",
-        display_name="Gym Membership",
-        description="Gym or fitness club membership card.",
+        display_name="Membresía de Gimnasio",
+        description="Tarjeta de membresía para gimnasio o club deportivo.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(20, 33, 61)", "rgb(255, 255, 255)", "rgb(252, 163, 17)"),
-        field_schema=_MEMBER_FIELDS,
-        default_terms="Membership is personal and non-transferable. Present this pass at check-in.",
+        default_colors=ColorScheme("rgb(13, 17, 23)", "rgb(255, 255, 255)", "rgb(255, 92, 53)"),
+        field_schema=_GYM_MEMBER_FIELDS,
+        default_terms="La membresía es personal e intransferible. Presenta este pase en recepción.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="gym_day_pass",
         vertical="gym",
-        display_name="Gym Day Pass",
-        description="Single-visit gym access pass.",
+        display_name="Pase de Día de Gimnasio",
+        description="Acceso de una sola visita al gimnasio.",
         pass_style=PassStyle.event_ticket,
-        default_colors=ColorScheme("rgb(20, 33, 61)", "rgb(255, 255, 255)", "rgb(252, 163, 17)"),
+        default_colors=ColorScheme("rgb(13, 17, 23)", "rgb(255, 255, 255)", "rgb(255, 92, 53)"),
         field_schema=(
-            FieldSpec("member_name", "GUEST", "primary", required=True),
-            FieldSpec("event_date", "VALID ON", "secondary", required=True),
-            FieldSpec("venue", "LOCATION", "auxiliary"),
-            FieldSpec("terms", "TERMS", "back"),
+            FieldSpec("member_name", "VISITANTE", "primary", required=True),
+            FieldSpec("event_date", "VÁLIDO EL", "secondary", required=True),
+            FieldSpec("venue", "UBICACIÓN", "auxiliary"),
+            FieldSpec("terms", "TÉRMINOS", "back"),
         ),
-        default_terms="Valid for a single visit on the date shown.",
+        default_terms="Válido para una sola visita en la fecha indicada.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="wellness_package",
         vertical="wellness",
-        display_name="Wellness Package",
-        description="Spa, beauty or wellness studio package with session balance.",
+        display_name="Paquete de Bienestar",
+        description="Paquete de spa, belleza o bienestar con saldo de sesiones.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(72, 61, 63)", "rgb(255, 250, 245)", "rgb(255, 205, 178)"),
-        field_schema=_PACK_FIELDS,
-        default_terms="Sessions expire on the date shown. Book ahead to guarantee availability.",
+        default_colors=ColorScheme("rgb(250, 246, 243)", "rgb(74, 60, 62)", "rgb(142, 96, 80)"),
+        field_schema=_SESSION_PACK_FIELDS,
+        default_terms="Las sesiones vencen en la fecha indicada. Reserva con anticipación para garantizar disponibilidad.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="event_ticket",
         vertical="events",
-        display_name="Event Ticket",
-        description="Admission ticket for a scheduled event.",
+        display_name="Boleto de Evento",
+        description="Boleto de admisión para un evento programado.",
         pass_style=PassStyle.event_ticket,
-        default_colors=ColorScheme("rgb(16, 24, 32)", "rgb(255, 255, 255)", "rgb(148, 210, 189)"),
+        default_colors=ColorScheme("rgb(10, 14, 26)", "rgb(255, 255, 255)", "rgb(212, 175, 119)"),
         field_schema=_TICKET_FIELDS,
-        default_terms="Ticket admits one. Doors may close after the event starts.",
+        default_terms="El boleto admite a una persona. El acceso puede cerrarse una vez iniciado el evento.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="coupon",
         vertical="loyalty",
-        display_name="Coupon",
-        description="Single-use or limited-time discount coupon.",
+        display_name="Cupón",
+        description="Cupón de descuento de un solo uso o por tiempo limitado.",
         pass_style=PassStyle.coupon,
-        default_colors=ColorScheme("rgb(88, 24, 69)", "rgb(255, 255, 255)", "rgb(255, 195, 160)"),
+        default_colors=ColorScheme("rgb(200, 16, 46)", "rgb(255, 255, 255)", "rgb(255, 214, 165)"),
         field_schema=(
-            FieldSpec("offer", "OFFER", "primary", required=True),
-            FieldSpec("member_name", "FOR", "secondary"),
-            FieldSpec("expires", "EXPIRES", "auxiliary"),
-            FieldSpec("terms", "TERMS", "back"),
+            FieldSpec("offer", "OFERTA", "primary", required=True),
+            FieldSpec("member_name", "PARA", "secondary"),
+            FieldSpec("expires", "VENCE", "auxiliary"),
+            FieldSpec("terms", "TÉRMINOS", "back"),
         ),
-        default_terms="One redemption per customer unless stated otherwise.",
+        default_terms="Una redención por cliente salvo que se indique lo contrario.",
         supports_expiration=True,
     ),
     PassProduct(
         product_id="loyalty_card",
         vertical="loyalty",
-        display_name="Loyalty Card",
-        description="Points or stamps loyalty card.",
+        display_name="Tarjeta de Lealtad",
+        description="Tarjeta de lealtad por puntos o sellos.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(27, 38, 44)", "rgb(255, 255, 255)", "rgb(178, 235, 242)"),
+        default_colors=ColorScheme("rgb(22, 33, 46)", "rgb(255, 255, 255)", "rgb(214, 178, 106)"),
         field_schema=(
-            FieldSpec("member_name", "MEMBER", "primary", required=True),
-            FieldSpec("balance", "POINTS", "header", required=True),
-            FieldSpec("tier", "TIER", "secondary"),
-            FieldSpec("terms", "TERMS", "back"),
+            FieldSpec("member_name", "MIEMBRO", "primary", required=True),
+            FieldSpec("balance", "PUNTOS", "header", required=True),
+            FieldSpec("tier", "NIVEL", "secondary"),
+            FieldSpec("terms", "TÉRMINOS", "back"),
         ),
-        default_terms="Points have no cash value and may expire per program rules.",
+        default_terms="Los puntos no tienen valor en efectivo y pueden vencer según las reglas del programa.",
     ),
 )
 
@@ -227,7 +262,8 @@ def get_product(product_id: str) -> PassProduct:
     return product
 
 
-def product_options() -> list[dict[str, str]]:
+def product_options() -> list[dict]:
+    """Catalog metadata plus the form schema the create UI needs to render real fields."""
     return [
         {
             "product_id": product.product_id,
@@ -235,6 +271,19 @@ def product_options() -> list[dict[str, str]]:
             "display_name": product.display_name,
             "description": product.description,
             "pass_style": product.pass_style.value,
+            "supports_barcode": product.supports_barcode,
+            "supports_expiration": product.supports_expiration,
+            "default_terms": product.default_terms,
+            "fields": [
+                {
+                    "key": spec.key,
+                    "label": spec.label,
+                    "location": spec.location,
+                    "required": spec.required,
+                    "max_length": LOCATION_VALUE_MAX[spec.location],
+                }
+                for spec in product.field_schema
+            ],
         }
         for product in PRODUCTS
     ]

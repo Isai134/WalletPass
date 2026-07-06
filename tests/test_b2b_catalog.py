@@ -39,6 +39,15 @@ def test_product_options_expose_catalog_metadata():
         assert {"product_id", "vertical", "display_name", "description", "pass_style"} <= set(option)
 
 
+def test_visible_field_zones_fit_wallet_limits():
+    # Wallet shows at most ~4 combined secondary+auxiliary fields per card
+    for product in PRODUCTS:
+        visible = [spec for spec in product.field_schema if spec.location in {"secondary", "auxiliary"}]
+        assert len(visible) <= 4, product.product_id
+        headers = [spec for spec in product.field_schema if spec.location == "header"]
+        assert len(headers) <= 3, product.product_id
+
+
 def test_every_product_has_terms_and_colors():
     for product in PRODUCTS:
         assert product.default_terms

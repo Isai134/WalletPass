@@ -14,3 +14,47 @@ secret.json
 *.cer
 *.broken
 .DS_Store
+
+# Local env / secrets
+.env
+*.env
+.env.local
+.env.production
+real-env.ps1
+dev-env.ps1
+
+# Virtual env / Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local artifacts
+payload.json
+*.pkpass
+coupon.pkpass
+
+# Claude local settings
+.claude/
+
+# AWS / Apple / certificates / private keys
+.aws/
+*.pem
+*.key
+*.p8
+*.p12
+*.cer
+*.cert
+*.mobileprovision
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Claude / local AI assistant artifacts
+.claude/
+CLAUDE.md
+DATEPASS_FABLE5_COMMANDS.md
+README_KIT.md

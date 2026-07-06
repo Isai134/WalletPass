@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import logging
@@ -21,7 +22,9 @@ from .datepass_templates import get_template, template_options
 from .models import DatePassCreateResponse, DatePassPlan, DatePassStatus, InviteCreate, InviteResponse, InvitationStatus, MemoryResponse, utc_now_iso
 from .photos import PHOTO_MAX_BYTES, build_completed_share_image, build_wallet_photo_assets, validate_photo
 from .repository import InvitationRepository
-from .templates import admin_memory_form, completed_form, completed_preview, creator_status_page, datepass_create_form, datepass_public_page, demo_checkout_page, memory_preview, page
+from .b2b_catalog import product_options
+from .create_page import create_hub_page
+from .templates import admin_memory_form, completed_form, completed_preview, creator_status_page, datepass_public_page, demo_checkout_page, memory_preview, page
 from .wallet_pass import WalletPassService
 
 logging.basicConfig(level=logging.INFO)
@@ -42,19 +45,24 @@ repo = InvitationRepository()
 wallet = WalletPassService()
 
 from .b2b_routes import router as b2b_router  # noqa: E402  (needs app + repo/wallet defined)
+from .saas_routes import router as saas_router  # noqa: E402
 
 app.include_router(b2b_router)
+app.include_router(saas_router)
 
 
 def creator_auth(x_datepass_creator_key: Annotated[str | None, Header()] = None) -> None:
-    expected = get_wallet_secret()["creator_api_key"]
-    if not x_datepass_creator_key or not hmac.compare_digest(x_datepass_creator_key, expected):
+    expected = hashlib.sha256(get_wallet_secret()["creator_api_key"].encode("utf-8")).hexdigest()
+    provided = hashlib.sha256((x_datepass_creator_key or "").encode("utf-8")).hexdigest()
+    if not x_datepass_creator_key or not hmac.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="Invalid creator key. Verify that X-DatePass-Creator-Key contains the real key, not a documentation placeholder.")
 
 
 def require_invitation(invitation_id: str):
     invitation = repo.get(invitation_id)
-    if not invitation:
+    # B2B items are never reachable through the legacy public routes; their
+    # own routes enforce tenant/share-token auth.
+    if not invitation or invitation.get("kind") in {"tenant", "b2b_pass"}:
         raise HTTPException(status_code=404, detail="Invitation not found")
     return invitation
 
@@ -188,8 +196,10 @@ def health():
 
 
 @app.get("/create", response_class=HTMLResponse)
-def create_datepass_form():
-    return datepass_create_form(template_options())
+def create_datepass_form(request: Request = None):
+    from .auth import session_context
+
+    return create_hub_page(template_options(), product_options(), account=session_context(request))
 
 
 @app.post("/api/datepasses", response_model=DatePassCreateResponse)
@@ -581,6 +591,10 @@ def decline_page(invitation_id: str):
 def respond(invitation_id: str, action: Annotated[str, Form()]):
     if action not in {"accept", "decline"}:
         raise HTTPException(status_code=422, detail="Invalid action")
+    existing = require_invitation(invitation_id)
+    if existing.get("kind"):
+        # only legacy invitations (no kind) respond through this route
+        raise HTTPException(status_code=404, detail="Invitation not found")
     status = InvitationStatus.accepted if action == "accept" else InvitationStatus.declined
     invitation = repo.respond(invitation_id, status)
     if not invitation:

@@ -6,11 +6,21 @@ No AWS clients here: callers inject the Apple identifiers so these builders
 can be exercised in tests without Secrets Manager or the network.
 """
 
+from datetime import datetime
 from typing import Any
 
-from .b2b_catalog import PassProduct, get_product
+from .b2b_catalog import LOCATION_VALUE_MAX, PassProduct, get_product
 
-_DATE_FIELD_KEYS = {"event_date", "expires", "member_since"}
+_DATE_FIELD_KEYS = {"event_date", "expires", "member_since", "next_class", "next_appointment"}
+
+
+def _is_wallet_datetime(value: str) -> bool:
+    """PassKit dates must be ISO 8601 / W3C with a timezone offset."""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
 
 _LOCATION_BUCKETS = ("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields", "backFields")
 
@@ -25,14 +35,19 @@ _LOCATION_MAP = {
 
 def validate_product_fields(product: PassProduct, fields: dict[str, Any]) -> dict[str, str]:
     """Return cleaned string fields; raise ValueError when a required field is missing."""
-    allowed = {spec.key for spec in product.field_schema}
+    specs = {spec.key: spec for spec in product.field_schema}
     cleaned: dict[str, str] = {}
     for key, value in fields.items():
-        if key not in allowed:
+        spec = specs.get(key)
+        if spec is None:
             raise ValueError(f"Field {key!r} is not part of product {product.product_id!r}")
         text = str(value).strip()
-        if text:
-            cleaned[key] = text
+        if not text:
+            continue
+        max_length = LOCATION_VALUE_MAX[spec.location]
+        if len(text) > max_length:
+            raise ValueError(f"Field {key!r} exceeds {max_length} characters for its {spec.location} zone")
+        cleaned[key] = text
     missing = [spec.key for spec in product.field_schema if spec.required and not cleaned.get(spec.key)]
     if missing:
         raise ValueError(f"Missing required fields for {product.product_id!r}: {', '.join(missing)}")
@@ -41,7 +56,9 @@ def validate_product_fields(product: PassProduct, fields: dict[str, Any]) -> dic
 
 def _wallet_field(spec_key: str, label: str, value: str) -> dict[str, str]:
     field: dict[str, str] = {"key": spec_key, "label": label, "value": value}
-    if spec_key in _DATE_FIELD_KEYS and "T" in value:
+    # free-form values ("Todos los martes") stay plain text; only real ISO
+    # datetimes get Wallet date formatting
+    if spec_key in _DATE_FIELD_KEYS and _is_wallet_datetime(value):
         field["dateStyle"] = "PKDateStyleMedium"
         field["timeStyle"] = "PKDateStyleShort"
     return field
@@ -68,7 +85,8 @@ def build_b2b_pass_json(
     terms = str(item.get("terms") or product.default_terms).strip()
     back_keys = {field["key"] for field in style_dict["backFields"]}
     if terms and "terms" not in back_keys:
-        style_dict["backFields"].append({"key": "terms", "label": "TERMS", "value": terms})
+        terms_label = "TERMS" if product.vertical == "romantic" else "TÉRMINOS"
+        style_dict["backFields"].append({"key": "terms", "label": terms_label, "value": terms})
     style_dict["backFields"].append({"key": "serial", "label": "SERIAL NUMBER", "value": item["id"]})
 
     colors = item.get("colors") or {}
@@ -95,11 +113,18 @@ def build_b2b_pass_json(
                 "format": "PKBarcodeFormatQR",
                 "message": message,
                 "messageEncoding": "iso-8859-1",
-                "altText": product.display_name,
+                # rendered under the code; a short id helps staff more than a product name
+                "altText": item["id"][:8].upper(),
             }
         ]
-    if product.supports_expiration and item.get("expiration_date"):
-        pass_json["expirationDate"] = item["expiration_date"]
-    if item.get("relevant_date"):
-        pass_json["relevantDate"] = item["relevant_date"]
+    for source_key, pass_key, allowed in (
+        ("expiration_date", "expirationDate", product.supports_expiration),
+        ("relevant_date", "relevantDate", True),
+    ):
+        value = str(item.get(source_key) or "").strip()
+        if not value or not allowed:
+            continue
+        if not _is_wallet_datetime(value):
+            raise ValueError(f"{source_key} must be an ISO 8601 datetime with timezone offset")
+        pass_json[pass_key] = value
     return pass_json

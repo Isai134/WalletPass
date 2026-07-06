@@ -11,6 +11,7 @@ os.environ.setdefault("AWS_REGION", "us-east-1")
 os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
 os.environ.setdefault("AWS_ACCESS_KEY_ID", "local")
 os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "local")
+os.environ.setdefault("APP_ENV", "development")
 
 from fastapi import HTTPException
 from fastapi.responses import Response
@@ -37,6 +38,16 @@ class LocalRepository:
         item = self.items[item_id]
         item["pass_s3_key"] = pass_s3_key
         item["updated_at"] = utc_now_iso()
+
+    def delete(self, item_id: str) -> None:
+        self.items.pop(item_id, None)
+
+    def list_by_tenant(self, tenant_id: str, kind: str = "b2b_pass") -> list[dict]:
+        return [
+            item.copy()
+            for item in self.items.values()
+            if item.get("tenant_id") == tenant_id and item.get("kind") == kind
+        ]
 
     def update_fields(self, item_id: str, updates: dict) -> dict | None:
         item = self.items.get(item_id)
