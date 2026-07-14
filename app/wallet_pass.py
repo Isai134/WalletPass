@@ -14,23 +14,15 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 
-from .b2b_catalog import PassStyle, UnknownProductError, get_product
+from .b2b_catalog import UnknownProductError, get_product
 from .b2b_pass import build_b2b_pass_json
+from .branding import resolve_theme
+from .branding.adapters import apple_wallet
 from .config import get_settings, get_wallet_secret
 from .datepass_templates import get_template
 
 ASSET_DIR = Path(__file__).parent / "assets"
 VERTICAL_ASSET_DIR = ASSET_DIR / "verticals"
-PASS_ASSETS = ["icon.png", "icon@2x.png", "logo.png", "logo@2x.png"]
-# strip images only render on these styles; boardingPass/generic ignore them.
-# Sizes differ per style (storeCard/coupon 375x144, eventTicket 375x98), so the
-# vertical dirs ship one source pair per size and we embed it as strip.png.
-# Note: an eventTicket with a strip must not also ship background.png.
-_STRIP_SOURCES = {
-    PassStyle.store_card: ("strip-store.png", "strip-store@2x.png"),
-    PassStyle.coupon: ("strip-store.png", "strip-store@2x.png"),
-    PassStyle.event_ticket: ("strip-event.png", "strip-event@2x.png"),
-}
 
 
 class WalletPassService:
@@ -301,21 +293,20 @@ class WalletPassService:
         }
         files.update(self._pass_photo_assets(invitation))
         product = self._b2b_product(invitation)
-        vertical_dir = VERTICAL_ASSET_DIR / product.vertical if product else None
-        for filename in PASS_ASSETS:
-            asset_path = ASSET_DIR / filename
-            if vertical_dir and (vertical_dir / filename).exists():
-                asset_path = vertical_dir / filename
-            if not asset_path.exists():
-                raise RuntimeError(f"Required pass asset is missing: {asset_path}")
-            files[filename] = asset_path.read_bytes()
-        strip_sources = _STRIP_SOURCES.get(product.pass_style) if product else None
+        # items keep the theme they were issued with; older items and legacy
+        # passes fall back to the vertical's theme, then to the base theme
+        theme = resolve_theme(
+            theme_id=invitation.get("theme_id"),
+            vertical=product.vertical if product else None,
+        )
         has_photo_strip = any(name.startswith("strip.") for name in files)  # user photo wins
-        if strip_sources and vertical_dir and not has_photo_strip:
-            for source, target in zip(strip_sources, ("strip.png", "strip@2x.png")):
-                strip_path = vertical_dir / source
-                if strip_path.exists():
-                    files[target] = strip_path.read_bytes()
+        files.update(
+            apple_wallet.bundle_asset_files(
+                theme,
+                pass_style=product.pass_style.value if product else None,
+                include_strip=not has_photo_strip,
+            )
+        )
 
         manifest = {name: self._sha1(data) for name, data in sorted(files.items())}
         manifest_bytes = json.dumps(manifest, separators=(",", ":"), sort_keys=True).encode("utf-8")

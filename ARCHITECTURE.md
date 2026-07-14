@@ -12,6 +12,20 @@ The URL shared with the recipient should stay stable. `/pass/{id}` resolves the 
 
 Messaging applications, security scanners and browser previews can request links automatically. `GET /accept/{id}` and `GET /decline/{id}` therefore render a review page; `POST /api/respond/{id}` performs the update.
 
+## Why a platform-neutral branding engine
+
+Visual identity (colors, assets, preview tokens) used to be spread across the
+product catalog, preview theme tokens, the asset-generation script and the
+legacy romantic templates. `app/branding/` makes a versioned theme folder the
+single source of truth, validated at load time (strict schema, PassKit pixel
+sizes) so a broken theme stops a deploy instead of a customer download. The
+engine knows nothing about PassKit: Apple Wallet consumes themes through
+`app/branding/adapters/apple_wallet.py`, which keeps the door open for a
+Google Wallet adapter without reworking the engine. Manifest hashing and
+PKCS#7 signing stay in `app/wallet_pass.py`, untouched by theming. Issued B2B
+passes record `theme_id`/`theme_version` for auditability; regeneration uses
+the stored theme id at the currently deployed version.
+
 ## Phase 2: native Wallet push updates
 
 Add the standard Apple Wallet web-service contract:

@@ -1,0 +1,17 @@
+{
+  "theme_id": "base",
+  "version": 1,
+  "display_name": "DatePASS Base",
+  "vertical": null,
+  "colors": {
+    "background": "rgb(22, 24, 31)",
+    "foreground": "rgb(255, 255, 255)",
+    "label": "rgb(154, 164, 178)"
+  },
+  "preview": {
+    "accent": "#9aa4b2",
+    "page_glow": "rgba(154, 164, 178, 0.14)",
+    "glyph": "●",
+    "tagline": "Tu pase digital, siempre contigo."
+  }
+}

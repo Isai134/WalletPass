@@ -78,7 +78,9 @@ Browser previews are intentionally approximate: Apple Wallet controls the final 
 
 ### Visual themes and assets per vertical
 
-Each vertical ships a curated palette (`app/b2b_catalog.py`), preview theme tokens (`app/b2b_themes.py`) and placeholder Wallet assets under `app/assets/verticals/{vertical}/`, generated locally with `python scripts/generate_vertical_assets.py` (no external services). B2B bundles prefer the vertical's `icon`/`logo` and add `strip` images for storeCard/coupon/eventTicket styles; missing vertical assets fall back to the generic ones.
+Branding lives in a platform-neutral theme engine (`app/branding/`): each theme is a folder under `app/branding/themes/{theme_id}/` holding a validated `theme.json` (Wallet colors, per-product color variants, preview tokens, asset palette) plus optional PNG assets. Adding a theme means adding a folder — no code edits. Apple Wallet consumes themes through an adapter (`app/branding/adapters/apple_wallet.py`); a future Google Wallet adapter would sit next to it without touching the engine. Themes are versioned, and every issued B2B pass records the `theme_id`/`theme_version` it was emitted with. See `docs/THEME_AUTHORING.md` for the designer contract.
+
+Asset resolution falls back per file: theme folder → `app/assets/verticals/{vertical}/` (legacy home of the built-in placeholder art, regenerated with `python scripts/generate_vertical_assets.py` from the theme palettes, no external services) → base theme → generic `app/assets/`. B2B bundles add `strip` images for storeCard/coupon/eventTicket styles.
 
 Recommended asset sizes (@1x/@2x): icon 29×29/58×58 (required), logo 160×50/320×100, strip 375×144/750×288 for storeCard/coupon and 375×98/750×196 for eventTicket (an eventTicket with a strip must not also ship `background.png`). Wallet also supports thumbnail 90×90 (generic) and background 180×220 (eventTicket), not shipped by default. When a pass carries an uploaded photo strip, the vertical placeholder strip is omitted.
 

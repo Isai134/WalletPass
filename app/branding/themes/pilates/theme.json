@@ -1,0 +1,22 @@
+{
+  "theme_id": "pilates",
+  "version": 1,
+  "display_name": "Pilates Studio",
+  "vertical": "pilates",
+  "colors": {
+    "background": "rgb(242, 236, 228)",
+    "foreground": "rgb(59, 50, 43)",
+    "label": "rgb(122, 90, 60)"
+  },
+  "preview": {
+    "accent": "#b08968",
+    "page_glow": "rgba(176, 137, 104, 0.18)",
+    "glyph": "◦",
+    "tagline": "Tu membresía del estudio, siempre contigo."
+  },
+  "asset_palette": {
+    "start": [242, 236, 228],
+    "end": [216, 203, 187],
+    "accent": [150, 114, 82]
+  }
+}
