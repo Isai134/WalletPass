@@ -8,14 +8,15 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .b2b_catalog import UnknownProductError, get_product, product_options
 from .b2b_demo import DEMO_PASSES, demo_gallery_page, demo_pass_item
 from .b2b_models import B2BPassCreate, B2BPassResponse, B2BPassUpdate, TenantCreate, TenantCreateResponse
 from .b2b_pass import validate_product_fields
 from .b2b_preview import b2b_pass_preview
-from .branding import resolve_theme
+from .branding import get_or_create_brand_theme, get_theme, resolve_asset, resolve_tenant_brand_theme, resolve_theme
+from .branding.assets import asset_kind_for_filename
 from .models import utc_now_iso
 
 logger = logging.getLogger("datepass.b2b")
@@ -150,21 +151,42 @@ def create_pass_for_tenant(tenant: dict, payload: B2BPassCreate) -> dict:
     pass_id = str(uuid.uuid4())
     share_token = secrets.token_urlsafe(18)
     now = utc_now_iso()
-    colors = payload.colors.model_dump(exclude_defaults=True) if payload.colors else {}
-    # record the theme the pass is issued with so regeneration and audits
-    # know exactly which visual identity applied at emission time
-    theme = resolve_theme(vertical=product.vertical)
+    legacy_colors = payload.colors.model_dump(exclude_defaults=True) if payload.colors else {}
+    pass_branding = payload.branding.model_dump(exclude_none=True) if payload.branding else {}
+    if legacy_colors and pass_branding.get("colors"):
+        raise HTTPException(status_code=422, detail="Use either colors or branding.colors, not both")
+    if legacy_colors:
+        pass_branding["colors"] = legacy_colors
+    if pass_branding.get("preset_id"):
+        try:
+            get_theme(pass_branding["preset_id"])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # The tenant record is created lazily for pre-migration accounts. Every
+    # new pass stores the final snapshot, so subsequent brand edits affect
+    # future passes without silently changing previously issued identities.
+    brand_theme = get_or_create_brand_theme(main.repo, tenant, now)
+    try:
+        resolved_brand = resolve_tenant_brand_theme(tenant, product, brand_theme, pass_branding)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    brand_snapshot = resolved_brand.snapshot()
     item = {
         "id": pass_id,
         "kind": "b2b_pass",
         "tenant_id": tenant["id"],
         "tenant_name": tenant["name"],
         "product_id": product.product_id,
-        "theme_id": theme.theme_id,
-        "theme_version": theme.version,
+        "theme_id": resolved_brand.preset.theme_id,
+        "theme_version": resolved_brand.preset.version,
+        "brand_theme_version": resolved_brand.tenant_theme_version,
+        "brand_snapshot": brand_snapshot,
         "fields": payload.fields,
         "terms": payload.terms,
-        "colors": {key: value for key, value in colors.items() if value},
+        # Kept for clients that inspect the legacy per-pass override field;
+        # the builder uses brand_snapshot for new records.
+        "colors": {key: value for key, value in (pass_branding.get("colors") or {}).items() if value},
         "barcode_message": payload.barcode_message,
         "expiration_date": payload.expiration_date,
         "relevant_date": payload.relevant_date,
@@ -178,7 +200,13 @@ def create_pass_for_tenant(tenant: dict, payload: B2BPassCreate) -> dict:
     try:
         pass_key = main.wallet.generate_and_store(item)
     except ValueError as exc:
+        if hasattr(main.repo, "delete"):
+            main.repo.delete(pass_id)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception:
+        if hasattr(main.repo, "delete"):
+            main.repo.delete(pass_id)
+        raise
     main.repo.set_pass_key(pass_id, pass_key)
     logger.info("B2B pass created", extra={"pass_id": pass_id, "tenant_id": tenant["id"], "product_id": product.product_id})
     urls = _b2b_urls(pass_id, share_token)
@@ -268,7 +296,37 @@ def preview_b2b_pass(pass_id: str, share_token: str):
         product = get_product(item["product_id"])
     except UnknownProductError as exc:
         raise HTTPException(status_code=404, detail="Pass product is no longer available") from exc
-    return b2b_pass_preview(item, product, _b2b_urls(pass_id, share_token)["pass_url"])
+    asset_base = f"{_main().settings.api_base_url}/b2b/passes/{pass_id}/{share_token}/assets"
+    return b2b_pass_preview(item, product, _b2b_urls(pass_id, share_token)["pass_url"], asset_base_url=asset_base)
+
+
+@router.get("/b2b/passes/{pass_id}/{share_token}/assets/{filename}")
+def shared_b2b_brand_asset(pass_id: str, share_token: str, filename: str):
+    if asset_kind_for_filename(filename) is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    item = _require_shared_pass(pass_id, share_token)
+    try:
+        product = get_product(item["product_id"])
+    except UnknownProductError as exc:
+        raise HTTPException(status_code=404, detail="Asset not found") from exc
+    snapshot = item.get("brand_snapshot") if isinstance(item.get("brand_snapshot"), dict) else {}
+    refs = snapshot.get("assets") if isinstance(snapshot.get("assets"), dict) else {}
+    key = refs.get(filename)
+    expected_prefix = f"brand-assets/{item.get('tenant_id', '')}/"
+    payload: bytes | None = None
+    if isinstance(key, str) and key.startswith(expected_prefix):
+        try:
+            payload = _main().wallet.get_object_bytes(key)
+        except Exception:
+            payload = None
+    if payload is None:
+        theme = resolve_theme(theme_id=snapshot.get("preset_id") or item.get("theme_id"), vertical=product.vertical)
+        path = resolve_asset(theme, filename)
+        payload = path.read_bytes() if path else None
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    etag = hashlib.sha1(payload, usedforsecurity=False).hexdigest()
+    return Response(payload, media_type="image/png", headers={"ETag": etag, "Cache-Control": "private, max-age=300"})
 
 
 @router.get("/b2b/passes/{pass_id}/{share_token}/download")

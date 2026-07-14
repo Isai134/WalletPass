@@ -60,3 +60,38 @@ class ThemeSpec:
         if product_id and product_id in self.color_variants:
             return self.color_variants[product_id]
         return self.colors
+
+
+@dataclass(frozen=True)
+class ResolvedBrandTheme:
+    """Fully resolved branding for one tenant + product + pass.
+
+    ``preset`` supplies the built-in fallback art and preview tokens. The
+    remaining fields are the final values after applying tenant, product and
+    one-off pass overrides. ``asset_refs`` contains private object-store keys;
+    callers must never expose those keys directly to a browser.
+    """
+
+    preset: ThemeSpec
+    colors: BrandColors
+    logo_text: str
+    asset_refs: Mapping[str, str]
+    tenant_theme_version: int
+    sources: Mapping[str, str]
+
+    def snapshot(self) -> dict[str, object]:
+        """Return the immutable, JSON-safe branding stored on an issued pass."""
+        return {
+            "schema_version": 1,
+            "preset_id": self.preset.theme_id,
+            "preset_version": self.preset.version,
+            "tenant_theme_version": self.tenant_theme_version,
+            "logo_text": self.logo_text,
+            "colors": {
+                "background": self.colors.background,
+                "foreground": self.colors.foreground,
+                "label": self.colors.label,
+            },
+            "assets": dict(self.asset_refs),
+            "sources": dict(self.sources),
+        }

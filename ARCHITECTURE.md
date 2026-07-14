@@ -22,9 +22,13 @@ sizes) so a broken theme stops a deploy instead of a customer download. The
 engine knows nothing about PassKit: Apple Wallet consumes themes through
 `app/branding/adapters/apple_wallet.py`, which keeps the door open for a
 Google Wallet adapter without reworking the engine. Manifest hashing and
-PKCS#7 signing stay in `app/wallet_pass.py`, untouched by theming. Issued B2B
-passes record `theme_id`/`theme_version` for auditability; regeneration uses
-the stored theme id at the currently deployed version.
+PKCS#7 signing stay in `app/wallet_pass.py`. Tenant-owned configuration lives
+in a deterministic `brand_theme` DynamoDB item and supports product overrides
+plus private, immutable S3 assets. New B2B passes persist a fully resolved
+`brand_snapshot` (preset/version, colors, logoText and asset refs), so
+regeneration is reproducible after a tenant or preset changes. Legacy records
+without a snapshot keep the original theme-id/vertical fallback. See
+`docs/MULTITENANT_BRANDING.md`.
 
 ## Phase 2: native Wallet push updates
 

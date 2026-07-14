@@ -37,7 +37,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allow_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "X-DatePass-Creator-Key", "X-Tenant-Id", "X-Tenant-Key"],
 )
 
@@ -45,9 +45,11 @@ repo = InvitationRepository()
 wallet = WalletPassService()
 
 from .b2b_routes import router as b2b_router  # noqa: E402  (needs app + repo/wallet defined)
+from .branding_routes import router as branding_router  # noqa: E402
 from .saas_routes import router as saas_router  # noqa: E402
 
 app.include_router(b2b_router)
+app.include_router(branding_router)
 app.include_router(saas_router)
 
 
@@ -62,7 +64,7 @@ def require_invitation(invitation_id: str):
     invitation = repo.get(invitation_id)
     # B2B items are never reachable through the legacy public routes; their
     # own routes enforce tenant/share-token auth.
-    if not invitation or invitation.get("kind") in {"tenant", "b2b_pass"}:
+    if not invitation or invitation.get("kind") in {"tenant", "b2b_pass", "brand_theme"}:
         raise HTTPException(status_code=404, detail="Invitation not found")
     return invitation
 

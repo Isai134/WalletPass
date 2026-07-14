@@ -117,6 +117,7 @@ _NAV_ITEMS = (
     ("/dashboard", "Dashboard"),
     ("/create", "Crear pase"),
     ("/passes", "Mis pases"),
+    ("/branding", "Marca"),
     ("/settings", "Ajustes"),
 )
 
@@ -400,6 +401,11 @@ def settings_page(account: dict) -> str:
     body = f"""
   <h1>Ajustes del negocio</h1>
   <p class="lead">Plan {_safe(tenant.get("plan", "starter"))} · {_status_badge(tenant.get("status", ""))}</p>
+  <section class="card" style="max-width:640px;margin-bottom:20px">
+    <h2>Identidad de Apple Wallet</h2>
+    <p class="hint">Los colores, logo, icon, strip, thumbnail y ajustes por producto se administran en un panel dedicado con preview en vivo.</p>
+    <div class="actions"><a class="btn ghost" href="/branding">Abrir identidad de marca</a></div>
+  </section>
   <section class="card" style="max-width:640px">
     <form id="settings-form">
       <div class="field"><label for="name">Nombre del negocio</label>
@@ -415,10 +421,11 @@ def settings_page(account: dict) -> str:
       <div class="split">
         <div class="field"><label for="website">Sitio web</label>
         <input id="website" name="website" maxlength="160" inputmode="url" value="{_safe(tenant.get("website"))}" /></div>
-        <div class="field"><label for="brand_color">Color de marca</label>
-        <input id="brand_color" name="brand_color" maxlength="30" placeholder="#4c5fe4 o rgb(76,95,228)" value="{_safe(tenant.get("brand_color"))}" /></div>
+        <div class="field"><label for="brand_color">Color de perfil · legacy</label>
+        <input id="brand_color" name="brand_color" maxlength="30" placeholder="#4c5fe4 o rgb(76,95,228)" value="{_safe(tenant.get("brand_color"))}" />
+        <span class="hint">No cambia Wallet; usa Identidad de marca para los pases.</span></div>
       </div>
-      <div class="field"><label for="logo_url">Logo (URL) · opcional</label>
+      <div class="field"><label for="logo_url">Logo del perfil (URL) · opcional</label>
       <input id="logo_url" name="logo_url" maxlength="300" inputmode="url" placeholder="https://" value="{_safe(tenant.get("logo_url"))}" /></div>
       <div class="actions"><button class="btn" id="settings-submit" type="submit">Guardar cambios</button></div>
       <p class="status" id="settings-status"></p>
