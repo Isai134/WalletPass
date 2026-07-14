@@ -71,6 +71,43 @@ class InvitationRepository:
         except self._table.meta.client.exceptions.ConditionalCheckFailedException:
             return None
 
+    def update_fields_if_version(
+        self,
+        item_id: str,
+        updates: dict[str, Any],
+        expected_version: int,
+    ) -> dict[str, Any] | None:
+        """Atomically apply an optimistic-lock update.
+
+        Brand editing can be open in multiple tabs and asset uploads take long
+        enough for races to be realistic. The generic update method remains
+        unchanged for legacy entities; versioned records use this conditional
+        DynamoDB write.
+        """
+        if not updates:
+            return self.get(item_id)
+        expression_names: dict[str, str] = {}
+        expression_values: dict[str, Any] = {":expected_version": expected_version}
+        assignments: list[str] = []
+        for index, (field, value) in enumerate(updates.items()):
+            name_key = f"#field{index}"
+            value_key = f":value{index}"
+            expression_names[name_key] = field
+            expression_values[value_key] = value
+            assignments.append(f"{name_key} = {value_key}")
+        try:
+            response = self._table.update_item(
+                Key={"id": item_id},
+                ConditionExpression=Attr("id").exists() & Attr("version").eq(expected_version),
+                UpdateExpression="SET " + ", ".join(assignments),
+                ExpressionAttributeNames=expression_names,
+                ExpressionAttributeValues=expression_values,
+                ReturnValues="ALL_NEW",
+            )
+            return response.get("Attributes")
+        except self._table.meta.client.exceptions.ConditionalCheckFailedException:
+            return None
+
     def respond(self, invitation_id: str, status: InvitationStatus) -> dict[str, Any] | None:
         now = utc_now_iso()
         timestamp_field = "accepted_at" if status == InvitationStatus.accepted else "declined_at"

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
-_RGB_PATTERN = re.compile(r"^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$")
+from .branding.validation import normalize_wallet_color
 
 
 class TenantCreate(BaseModel):
@@ -35,9 +35,33 @@ class PassColors(BaseModel):
     @classmethod
     def rgb_only(cls, value: str) -> str:
         value = value.strip()
-        if value and not _RGB_PATTERN.match(value):
-            raise ValueError("colors must use the rgb(r, g, b) format")
-        return value
+        return normalize_wallet_color(value, "color") if value else value
+
+
+class BrandColorOverrides(BaseModel):
+    background: str | None = None
+    foreground: str | None = None
+    label: str | None = None
+
+    @field_validator("background", "foreground", "label", mode="before")
+    @classmethod
+    def canonical_color(cls, value: object) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        return normalize_wallet_color(value, "brand color")
+
+
+class PassBrandingOverride(BaseModel):
+    """Safe one-off overrides; private asset keys are never client input."""
+
+    preset_id: str | None = Field(default=None, min_length=2, max_length=40)
+    logo_text: str | None = Field(default=None, max_length=40)
+    colors: BrandColorOverrides | None = None
+
+    @field_validator("preset_id", "logo_text")
+    @classmethod
+    def strip_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
 
 
 def _clean_fields(value: dict[str, str]) -> dict[str, str]:
@@ -74,6 +98,7 @@ class B2BPassCreate(BaseModel):
     fields: dict[str, str] = Field(default_factory=dict)
     terms: str = Field(default="", max_length=1000)
     colors: PassColors | None = None
+    branding: PassBrandingOverride | None = None
     barcode_message: str = Field(default="", max_length=300)
     expiration_date: str = Field(default="", max_length=40)
     relevant_date: str = Field(default="", max_length=40)
@@ -121,3 +146,39 @@ class B2BPassUpdate(BaseModel):
     @classmethod
     def wallet_dates(cls, value: str) -> str:
         return _clean_wallet_date(value)
+
+
+class BrandScopeUpdate(BaseModel):
+    preset_id: str | None = Field(default=None, min_length=2, max_length=40)
+    logo_text: str | None = Field(default=None, max_length=40)
+    colors: BrandColorOverrides = Field(default_factory=BrandColorOverrides)
+
+    @field_validator("preset_id", "logo_text")
+    @classmethod
+    def strip_scope_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+
+class BrandThemeUpdate(BaseModel):
+    version: int = Field(ge=1)
+    preset_id: str = Field(min_length=2, max_length=40)
+    logo_text: str | None = Field(default=None, max_length=40)
+    colors: BrandColorOverrides = Field(default_factory=BrandColorOverrides)
+    product_overrides: dict[str, BrandScopeUpdate] = Field(default_factory=dict)
+
+    @field_validator("preset_id")
+    @classmethod
+    def strip_preset(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("logo_text")
+    @classmethod
+    def strip_logo_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    @field_validator("product_overrides")
+    @classmethod
+    def bounded_product_overrides(cls, value: dict[str, BrandScopeUpdate]) -> dict[str, BrandScopeUpdate]:
+        if len(value) > 30:
+            raise ValueError("too many product branding overrides")
+        return {key.strip(): override for key, override in value.items() if key.strip()}

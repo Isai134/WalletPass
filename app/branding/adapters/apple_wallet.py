@@ -18,9 +18,9 @@ REQUIRED_BUNDLE_ASSETS = ("icon.png", "icon@2x.png", "logo.png", "logo@2x.png")
 # themes ship one source pair per size and we embed it as strip.png.
 # Note: an eventTicket with a strip must not also ship background.png.
 _STRIP_SOURCES = {
-    "storeCard": ("strip-store.png", "strip-store@2x.png"),
-    "coupon": ("strip-store.png", "strip-store@2x.png"),
-    "eventTicket": ("strip-event.png", "strip-event@2x.png"),
+    "storeCard": ("strip-store.png", "strip-store@2x.png", "strip-store@3x.png"),
+    "coupon": ("strip-store.png", "strip-store@2x.png", "strip-store@3x.png"),
+    "eventTicket": ("strip-event.png", "strip-event@2x.png", "strip-event@3x.png"),
 }
 
 
@@ -38,6 +38,8 @@ def bundle_asset_files(
     theme: ThemeSpec,
     pass_style: str | None = None,
     include_strip: bool = True,
+    include_thumbnail: bool = True,
+    custom_assets: dict[str, bytes] | None = None,
 ) -> dict[str, bytes]:
     """Resolve the image files for a .pkpass bundle under a theme.
 
@@ -46,17 +48,36 @@ def bundle_asset_files(
     them. Callers pass include_strip=False when a user photo already
     provides the strip.
     """
+    custom_assets = custom_assets or {}
     files: dict[str, bytes] = {}
-    for filename in REQUIRED_BUNDLE_ASSETS:
+
+    def asset_bytes(filename: str) -> bytes | None:
+        if filename in custom_assets:
+            return custom_assets[filename]
         path = resolve_asset(theme, filename)
-        if path is None:
+        return path.read_bytes() if path is not None else None
+
+    for filename in REQUIRED_BUNDLE_ASSETS:
+        payload = asset_bytes(filename)
+        if payload is None:
             raise RuntimeError(f"Required pass asset is missing: {filename} (theme {theme.theme_id!r})")
-        files[filename] = path.read_bytes()
+        files[filename] = payload
+    for filename in ("icon@3x.png", "logo@3x.png"):
+        payload = asset_bytes(filename)
+        if payload is not None:
+            files[filename] = payload
     if include_strip and pass_style:
         sources = _STRIP_SOURCES.get(pass_style)
         if sources:
-            for source, target in zip(sources, ("strip.png", "strip@2x.png")):
-                path = resolve_asset(theme, source)
-                if path is not None:
-                    files[target] = path.read_bytes()
+            for source, target in zip(sources, ("strip.png", "strip@2x.png", "strip@3x.png")):
+                payload = asset_bytes(source)
+                if payload is not None:
+                    files[target] = payload
+    # Apple forbids thumbnail/background when an event ticket has a strip.
+    supports_thumbnail = pass_style == "generic" or (pass_style == "eventTicket" and "strip.png" not in files)
+    if include_thumbnail and supports_thumbnail:
+        for filename in ("thumbnail.png", "thumbnail@2x.png", "thumbnail@3x.png"):
+            payload = asset_bytes(filename)
+            if payload is not None:
+                files[filename] = payload
     return files

@@ -5,6 +5,8 @@ import binascii
 import hashlib
 import io
 import json
+import logging
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -18,11 +20,13 @@ from .b2b_catalog import UnknownProductError, get_product
 from .b2b_pass import build_b2b_pass_json
 from .branding import resolve_theme
 from .branding.adapters import apple_wallet
+from .branding.validation import ASSET_SIZES
 from .config import get_settings, get_wallet_secret
 from .datepass_templates import get_template
 
 ASSET_DIR = Path(__file__).parent / "assets"
 VERTICAL_ASSET_DIR = ASSET_DIR / "verticals"
+logger = logging.getLogger("datepass.wallet")
 
 
 class WalletPassService:
@@ -287,11 +291,32 @@ class WalletPassService:
         except UnknownProductError:
             return None
 
+    def _custom_brand_assets(self, invitation: dict[str, Any]) -> dict[str, bytes]:
+        snapshot = invitation.get("brand_snapshot")
+        refs = snapshot.get("assets") if isinstance(snapshot, dict) else None
+        if not isinstance(refs, dict):
+            return {}
+        expected_prefix = f"brand-assets/{invitation.get('tenant_id', '')}/"
+        output: dict[str, bytes] = {}
+        for filename, key in refs.items():
+            if filename not in ASSET_SIZES or not isinstance(key, str) or not key.startswith(expected_prefix):
+                continue
+            try:
+                output[filename] = self.get_object_bytes(key)
+            except Exception:
+                # A missing/corrupt tenant asset must not block pass issuance;
+                # the Apple adapter falls back to preset/base artwork per file.
+                logger.exception(
+                    "Unable to load tenant brand asset; using preset fallback",
+                    extra={"tenant_id": invitation.get("tenant_id"), "asset_filename": filename},
+                )
+        return output
+
     def build_pkpass(self, invitation: dict[str, Any]) -> bytes:
         files: dict[str, bytes] = {
             "pass.json": json.dumps(self._build_pass_json(invitation), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         }
-        files.update(self._pass_photo_assets(invitation))
+        photo_assets = self._pass_photo_assets(invitation)
         product = self._b2b_product(invitation)
         # items keep the theme they were issued with; older items and legacy
         # passes fall back to the vertical's theme, then to the base theme
@@ -299,14 +324,19 @@ class WalletPassService:
             theme_id=invitation.get("theme_id"),
             vertical=product.vertical if product else None,
         )
-        has_photo_strip = any(name.startswith("strip.") for name in files)  # user photo wins
+        has_photo_strip = any(name.startswith("strip.") for name in photo_assets)
+        has_photo_thumbnail = any(name.startswith("thumbnail.") for name in photo_assets)
         files.update(
             apple_wallet.bundle_asset_files(
                 theme,
                 pass_style=product.pass_style.value if product else None,
                 include_strip=not has_photo_strip,
+                include_thumbnail=not has_photo_thumbnail,
+                custom_assets=self._custom_brand_assets(invitation),
             )
         )
+        # User photos are content, not branding, and always win over theme art.
+        files.update(photo_assets)
 
         manifest = {name: self._sha1(data) for name, data in sorted(files.items())}
         manifest_bytes = json.dumps(manifest, separators=(",", ":"), sort_keys=True).encode("utf-8")
@@ -318,6 +348,28 @@ class WalletPassService:
             for name, data in files.items():
                 archive.writestr(name, data)
         return output.getvalue()
+
+    def store_brand_assets(
+        self,
+        tenant_id: str,
+        scope: str,
+        assets: dict[str, bytes],
+    ) -> dict[str, str]:
+        """Store an immutable normalized asset set and return private refs."""
+        asset_set_id = uuid.uuid4().hex
+        refs: dict[str, str] = {}
+        for filename, payload in assets.items():
+            key = f"brand-assets/{tenant_id}/{scope}/{asset_set_id}/{filename}"
+            self.s3.put_object(
+                Bucket=self.settings.bucket_name,
+                Key=key,
+                Body=payload,
+                ContentType="image/png",
+                CacheControl="private, max-age=3600",
+                ServerSideEncryption="AES256",
+            )
+            refs[filename] = key
+        return refs
 
     def generate_and_store(self, invitation: dict[str, Any]) -> str:
         if invitation.get("kind") == "b2b_pass":

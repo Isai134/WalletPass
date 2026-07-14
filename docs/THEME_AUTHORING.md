@@ -29,12 +29,22 @@ app/branding/themes/mi-tema/
   theme.json          ← obligatorio
   icon.png            ← opcional (cae al del vertical o al genérico si falta)
   icon@2x.png
+  icon@3x.png
   logo.png
   logo@2x.png
+  logo@3x.png
   strip-store.png     ← para tarjetas de membresía/lealtad y cupones
   strip-store@2x.png
+  strip-store@3x.png
   strip-event.png     ← para boletos de evento
   strip-event@2x.png
+  strip-event@3x.png
+  thumbnail.png       ← para pases generic
+  thumbnail@2x.png
+  thumbnail@3x.png
+  background.png      ← eventTicket sin strip (opcional)
+  background@2x.png
+  background@3x.png
 ```
 
 Todos los PNGs son opcionales: si falta un archivo, el sistema cae en cascada
@@ -95,14 +105,14 @@ No se aceptan claves desconocidas (protege contra typos).
 
 ## Tamaños exactos de PNG (tabla PassKit)
 
-| Archivo | @1x | @2x | Se usa en |
-|---|---|---|---|
-| `icon.png` | 29×29 | 58×58 | todos los pases (y en Mail) |
-| `logo.png` | 160×50 | 320×100 | esquina superior izquierda |
-| `strip-store.png` | 375×144 | 750×288 | membresías, lealtad, cupones |
-| `strip-event.png` | 375×98 | 750×196 | boletos de evento |
-| `thumbnail.png` | 90×90 | 180×180 | pases genéricos (no usado hoy) |
-| `background.png` | 180×220 | 360×440 | eventTicket sin strip (no usado hoy) |
+| Archivo | original | @2x | @3x | Se usa en |
+|---|---:|---:|---:|---|
+| `icon.png` | 29×29 | 58×58 | 87×87 | todos los pases (y en Mail) |
+| `logo.png` | 160×50 | 320×100 | 480×150 | esquina superior izquierda |
+| `strip-store.png` | 375×144 | 750×288 | 1125×432 | membresías, lealtad, cupones |
+| `strip-event.png` | 375×98 | 750×196 | 1125×294 | boletos de evento |
+| `thumbnail.png` | 90×90 | 180×180 | 270×270 | pases genéricos |
+| `background.png` | 180×220 | 360×440 | 540×660 | eventTicket sin strip |
 
 Cualquier PNG con nombre desconocido o tamaño incorrecto hace fallar la carga
 del tema con un mensaje claro — así el error aparece en desarrollo/CI, nunca
@@ -111,7 +121,8 @@ en la emisión de un pase de cliente.
 Notas de Wallet a tener en cuenta al diseñar:
 
 - Los strips **no** se muestran en pases estilo boardingPass.
-- Un eventTicket con strip no debe llevar `background.png` (regla de Apple).
+- Un eventTicket con strip no debe llevar `background.png` ni thumbnail
+  (regla de Apple aplicada por el adapter).
 - Cuando el pase lleva una foto subida por el usuario (DatePass Completed),
   la foto reemplaza al strip del tema.
 - `backgroundColor` puede quedar tapado donde se muestra un strip; diseña el
@@ -133,7 +144,7 @@ Apple Wallet en un iPhone.
 
 ## Versionado
 
-Cada pase emitido guarda `theme_id` y `theme_version`. Si cambias colores o
-assets de un tema publicado, incrementa `version`: los pases regenerados
-adoptan la versión vigente y el registro permite auditar con qué identidad se
-emitió cada pase.
+Cada preset lleva `theme_id` y `theme_version`. Los pases B2B nuevos guardan
+además un `brand_snapshot` ya resuelto; por ello, incrementar el preset no
+cambia silenciosamente un pase emitido. Consulta `MULTITENANT_BRANDING.md`
+para temas por tenant, overrides, uploads y migración.

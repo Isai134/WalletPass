@@ -29,16 +29,22 @@ _PALETTE_KEYS = {"start", "end", "accent"}
 ASSET_SIZES: dict[str, tuple[int, int]] = {
     "icon.png": (29, 29),
     "icon@2x.png": (58, 58),
+    "icon@3x.png": (87, 87),
     "logo.png": (160, 50),
     "logo@2x.png": (320, 100),
+    "logo@3x.png": (480, 150),
     "strip-store.png": (375, 144),
     "strip-store@2x.png": (750, 288),
+    "strip-store@3x.png": (1125, 432),
     "strip-event.png": (375, 98),
     "strip-event@2x.png": (750, 196),
+    "strip-event@3x.png": (1125, 294),
     "thumbnail.png": (90, 90),
     "thumbnail@2x.png": (180, 180),
+    "thumbnail@3x.png": (270, 270),
     "background.png": (180, 220),
     "background@2x.png": (360, 440),
+    "background@3x.png": (540, 660),
 }
 
 
@@ -56,6 +62,67 @@ def require_wallet_rgb(value: object, context: str) -> str:
     if not is_wallet_rgb(text):
         raise ValueError(f"{context} must use the rgb(r, g, b) format with channels 0-255")
     return text
+
+
+def rgb_channels(value: object, context: str = "color") -> tuple[int, int, int]:
+    """Parse a canonical Wallet RGB color."""
+    text = require_wallet_rgb(value, context)
+    match = _RGB_PATTERN.match(text)
+    assert match is not None  # guarded by require_wallet_rgb
+    return tuple(int(channel) for channel in match.groups())  # type: ignore[return-value]
+
+
+def normalize_wallet_color(value: object, context: str = "color") -> str:
+    """Accept dashboard-friendly hex or Wallet RGB and store canonical RGB."""
+    text = str(value or "").strip()
+    if _HEX_PATTERN.fullmatch(text):
+        channels = tuple(int(text[index : index + 2], 16) for index in (1, 3, 5))
+        return f"rgb({channels[0]}, {channels[1]}, {channels[2]})"
+    channels = rgb_channels(text, context)
+    return f"rgb({channels[0]}, {channels[1]}, {channels[2]})"
+
+
+def wallet_color_to_hex(value: object) -> str:
+    channels = rgb_channels(value)
+    return "#" + "".join(f"{channel:02x}" for channel in channels)
+
+
+def _relative_luminance(value: object) -> float:
+    def channel_luminance(channel: int) -> float:
+        normalized = channel / 255
+        return normalized / 12.92 if normalized <= 0.04045 else ((normalized + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = rgb_channels(value)
+    return 0.2126 * channel_luminance(red) + 0.7152 * channel_luminance(green) + 0.0722 * channel_luminance(blue)
+
+
+def color_contrast(first: object, second: object) -> float:
+    lighter, darker = sorted((_relative_luminance(first), _relative_luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def validate_readable_colors(background: str, foreground: str, label: str) -> None:
+    """Reject combinations that would make Wallet fields unreadable.
+
+    Wallet text is often large, so 3:1 is a practical floor for values. Labels
+    are smaller but visually secondary; 2:1 prevents them disappearing while
+    preserving the softer palettes used by the built-in presets.
+    """
+    foreground_ratio = color_contrast(background, foreground)
+    label_ratio = color_contrast(background, label)
+    if foreground_ratio < 3:
+        raise ValueError(f"foreground/background contrast must be at least 3:1 (received {foreground_ratio:.2f}:1)")
+    if label_ratio < 2:
+        raise ValueError(f"label/background contrast must be at least 2:1 (received {label_ratio:.2f}:1)")
+
+
+def accessible_text_colors(background: str) -> tuple[str, str]:
+    """Choose safe text colors when migrating a legacy brand_color."""
+    canonical = normalize_wallet_color(background)
+    dark = "rgb(24, 27, 35)"
+    light = "rgb(255, 255, 255)"
+    foreground = light if color_contrast(canonical, light) >= color_contrast(canonical, dark) else dark
+    return foreground, foreground
 
 
 def _require_colors(doc: dict[str, Any], key: str, context: str) -> None:

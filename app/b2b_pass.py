@@ -90,13 +90,11 @@ def build_b2b_pass_json(
         style_dict["backFields"].append({"key": "terms", "label": terms_label, "value": terms})
     style_dict["backFields"].append({"key": "serial", "label": "SERIAL NUMBER", "value": item["id"]})
 
-    colors = item.get("colors") or {}
-    # colors follow the theme the pass was issued with; for the built-in
-    # themes this resolves to the same values as product.default_colors, so
-    # existing passes keep their exact look
-    theme_colors = resolve_theme(
-        theme_id=item.get("theme_id"), vertical=product.vertical
-    ).colors_for(product.product_id)
+    snapshot = item.get("brand_snapshot") if isinstance(item.get("brand_snapshot"), dict) else None
+    colors = (snapshot.get("colors") if snapshot else item.get("colors")) or {}
+    # Legacy records keep the original theme-id resolution. New records read
+    # their immutable snapshot so a tenant edit cannot alter regeneration.
+    theme_colors = resolve_theme(theme_id=item.get("theme_id"), vertical=product.vertical).colors_for(product.product_id)
 
     def _color(key: str, default: str) -> str:
         # the API layer already rejects malformed colors; re-checking here
@@ -104,6 +102,11 @@ def build_b2b_pass_json(
         value = str(colors.get(key) or "").strip()
         return require_wallet_rgb(value, f"colors.{key}") if value else default
 
+    logo_text = (
+        str(snapshot.get("logo_text") or "").strip()
+        if snapshot and "logo_text" in snapshot
+        else str(item.get("tenant_name") or product.display_name).strip()
+    )
     pass_json: dict[str, Any] = {
         "formatVersion": 1,
         "passTypeIdentifier": pass_type_identifier,
@@ -111,12 +114,13 @@ def build_b2b_pass_json(
         "organizationName": organization_name,
         "serialNumber": item["id"],
         "description": f"{item.get('tenant_name') or organization_name} {product.display_name}",
-        "logoText": item.get("tenant_name") or product.display_name,
         "backgroundColor": _color("background", theme_colors.background),
         "foregroundColor": _color("foreground", theme_colors.foreground),
         "labelColor": _color("label", theme_colors.label),
         product.pass_style.value: {bucket: fields_ for bucket, fields_ in style_dict.items() if fields_},
     }
+    if logo_text:
+        pass_json["logoText"] = logo_text
     if product.pass_style.value == "boardingPass":
         pass_json[product.pass_style.value]["transitType"] = "PKTransitTypeGeneric"
 
