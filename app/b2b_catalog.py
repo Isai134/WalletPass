@@ -3,11 +3,15 @@ from __future__ import annotations
 """B2B Wallet pass product catalog.
 
 Static definitions only: no AWS, no pass JSON building. Pass JSON assembly
-lives in app.b2b_pass so the catalog stays a pure lookup table.
+lives in app.b2b_pass so the catalog stays a pure lookup table. Default
+colors come from the branding theme library (app/branding/themes) so the
+palette has a single source of truth.
 """
 
 from dataclasses import dataclass
 from enum import Enum
+
+from .branding import resolve_theme
 
 
 # Wallet truncates long values on the card face; caps keep every zone legible
@@ -36,6 +40,11 @@ class ColorScheme:
     background: str
     foreground: str
     label: str
+
+
+def _theme_colors(theme_id: str, product_id: str) -> ColorScheme:
+    colors = resolve_theme(theme_id=theme_id).colors_for(product_id)
+    return ColorScheme(colors.background, colors.foreground, colors.label)
 
 
 @dataclass(frozen=True)
@@ -116,7 +125,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="DatePass Invitation",
         description="Romantic date invitation styled as a boarding pass.",
         pass_style=PassStyle.boarding_pass,
-        default_colors=ColorScheme("rgb(24, 27, 35)", "rgb(255, 255, 255)", "rgb(255, 202, 190)"),
+        default_colors=_theme_colors("romantic", "datepass_invitation"),
         field_schema=(
             FieldSpec("recipient_name", "PASSENGER", "secondary", required=True),
             FieldSpec("event_date", "DEPARTURE", "secondary", required=True),
@@ -132,7 +141,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="DatePass Completed",
         description="Commemorative memory pass for a completed date.",
         pass_style=PassStyle.event_ticket,
-        default_colors=ColorScheme("rgb(48, 31, 76)", "rgb(255, 255, 255)", "rgb(230, 202, 255)"),
+        default_colors=_theme_colors("romantic", "datepass_completed"),
         field_schema=(
             FieldSpec("title", "DATEPASS", "primary", required=True),
             FieldSpec("couple", "FOR", "secondary", required=True),
@@ -149,7 +158,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Membresía de Pilates",
         description="Tarjeta de membresía recurrente para estudio de pilates.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(242, 236, 228)", "rgb(59, 50, 43)", "rgb(122, 90, 60)"),
+        default_colors=_theme_colors("pilates", ""),
         field_schema=_PILATES_MEMBER_FIELDS,
         default_terms="La membresía es personal e intransferible. Presenta este pase en recepción.",
         supports_expiration=True,
@@ -160,7 +169,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Paquete de Clases de Pilates",
         description="Paquete prepagado de clases con saldo de clases restantes.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(242, 236, 228)", "rgb(59, 50, 43)", "rgb(122, 90, 60)"),
+        default_colors=_theme_colors("pilates", ""),
         field_schema=_CLASS_PACK_FIELDS,
         default_terms="Las clases vencen en la fecha indicada. Presenta este pase al llegar.",
         supports_expiration=True,
@@ -171,7 +180,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Membresía de Gimnasio",
         description="Tarjeta de membresía para gimnasio o club deportivo.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(13, 17, 23)", "rgb(255, 255, 255)", "rgb(255, 92, 53)"),
+        default_colors=_theme_colors("gym", ""),
         field_schema=_GYM_MEMBER_FIELDS,
         default_terms="La membresía es personal e intransferible. Presenta este pase en recepción.",
         supports_expiration=True,
@@ -182,7 +191,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Pase de Día de Gimnasio",
         description="Acceso de una sola visita al gimnasio.",
         pass_style=PassStyle.event_ticket,
-        default_colors=ColorScheme("rgb(13, 17, 23)", "rgb(255, 255, 255)", "rgb(255, 92, 53)"),
+        default_colors=_theme_colors("gym", ""),
         field_schema=(
             FieldSpec("member_name", "VISITANTE", "primary", required=True),
             FieldSpec("event_date", "VÁLIDO EL", "secondary", required=True),
@@ -198,7 +207,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Paquete de Bienestar",
         description="Paquete de spa, belleza o bienestar con saldo de sesiones.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(250, 246, 243)", "rgb(74, 60, 62)", "rgb(142, 96, 80)"),
+        default_colors=_theme_colors("wellness", ""),
         field_schema=_SESSION_PACK_FIELDS,
         default_terms="Las sesiones vencen en la fecha indicada. Reserva con anticipación para garantizar disponibilidad.",
         supports_expiration=True,
@@ -209,7 +218,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Boleto de Evento",
         description="Boleto de admisión para un evento programado.",
         pass_style=PassStyle.event_ticket,
-        default_colors=ColorScheme("rgb(10, 14, 26)", "rgb(255, 255, 255)", "rgb(212, 175, 119)"),
+        default_colors=_theme_colors("events", ""),
         field_schema=_TICKET_FIELDS,
         default_terms="El boleto admite a una persona. El acceso puede cerrarse una vez iniciado el evento.",
         supports_expiration=True,
@@ -220,7 +229,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Cupón",
         description="Cupón de descuento de un solo uso o por tiempo limitado.",
         pass_style=PassStyle.coupon,
-        default_colors=ColorScheme("rgb(200, 16, 46)", "rgb(255, 255, 255)", "rgb(255, 214, 165)"),
+        default_colors=_theme_colors("loyalty", "coupon"),
         field_schema=(
             FieldSpec("offer", "OFERTA", "primary", required=True),
             FieldSpec("member_name", "PARA", "secondary"),
@@ -236,7 +245,7 @@ PRODUCTS: tuple[PassProduct, ...] = (
         display_name="Tarjeta de Lealtad",
         description="Tarjeta de lealtad por puntos o sellos.",
         pass_style=PassStyle.store_card,
-        default_colors=ColorScheme("rgb(22, 33, 46)", "rgb(255, 255, 255)", "rgb(214, 178, 106)"),
+        default_colors=_theme_colors("loyalty", "loyalty_card"),
         field_schema=(
             FieldSpec("member_name", "MIEMBRO", "primary", required=True),
             FieldSpec("balance", "PUNTOS", "header", required=True),

@@ -1,0 +1,29 @@
+{
+  "theme_id": "loyalty",
+  "version": 1,
+  "display_name": "Loyalty & Coupons",
+  "vertical": "loyalty",
+  "colors": {
+    "background": "rgb(22, 33, 46)",
+    "foreground": "rgb(255, 255, 255)",
+    "label": "rgb(214, 178, 106)"
+  },
+  "color_variants": {
+    "coupon": {
+      "background": "rgb(200, 16, 46)",
+      "foreground": "rgb(255, 255, 255)",
+      "label": "rgb(255, 214, 165)"
+    }
+  },
+  "preview": {
+    "accent": "#8ecae6",
+    "page_glow": "rgba(142, 202, 230, 0.16)",
+    "glyph": "✦",
+    "tagline": "Recompensas a un toque de distancia."
+  },
+  "asset_palette": {
+    "start": [22, 33, 46],
+    "end": [38, 54, 73],
+    "accent": [214, 178, 106]
+  }
+}

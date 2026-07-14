@@ -1,0 +1,22 @@
+{
+  "theme_id": "gym",
+  "version": 1,
+  "display_name": "Gym & Fitness",
+  "vertical": "gym",
+  "colors": {
+    "background": "rgb(13, 17, 23)",
+    "foreground": "rgb(255, 255, 255)",
+    "label": "rgb(255, 92, 53)"
+  },
+  "preview": {
+    "accent": "#ff5c35",
+    "page_glow": "rgba(255, 92, 53, 0.20)",
+    "glyph": "▲",
+    "tagline": "Entrena. Escanea. Entra."
+  },
+  "asset_palette": {
+    "start": [13, 17, 23],
+    "end": [32, 40, 51],
+    "accent": [255, 92, 53]
+  }
+}

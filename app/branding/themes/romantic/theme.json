@@ -1,0 +1,29 @@
+{
+  "theme_id": "romantic",
+  "version": 1,
+  "display_name": "DatePass Romantic",
+  "vertical": "romantic",
+  "colors": {
+    "background": "rgb(24, 27, 35)",
+    "foreground": "rgb(255, 255, 255)",
+    "label": "rgb(255, 202, 190)"
+  },
+  "color_variants": {
+    "datepass_completed": {
+      "background": "rgb(48, 31, 76)",
+      "foreground": "rgb(255, 255, 255)",
+      "label": "rgb(230, 202, 255)"
+    }
+  },
+  "preview": {
+    "accent": "#ffb4a2",
+    "page_glow": "rgba(255, 128, 128, 0.16)",
+    "glyph": "♥",
+    "tagline": "Una invitación hecha con código, guardada para siempre."
+  },
+  "asset_palette": {
+    "start": [24, 27, 35],
+    "end": [48, 38, 56],
+    "accent": [255, 180, 162]
+  }
+}

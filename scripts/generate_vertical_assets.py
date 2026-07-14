@@ -4,9 +4,15 @@ Run from the repo root:
 
     python scripts/generate_vertical_assets.py
 
-Writes small PNGs into app/assets/verticals/{vertical}/. These are brand-neutral
-gradients meant to be replaced by each tenant's real art. Sizes follow Apple's
-PassKit asset table (@1x/@2x):
+Palettes come from the branding theme library (each
+app/branding/themes/{theme_id}/theme.json with an "asset_palette" block), so
+there is a single source of truth for brand colors. Output goes to
+app/assets/verticals/{vertical}/ — the legacy asset home the engine falls
+back to — keeping existing bundles byte-stable. New themes should instead
+ship final art directly inside their theme folder.
+
+These are brand-neutral gradients meant to be replaced by each tenant's real
+art. Sizes follow Apple's PassKit asset table (@1x/@2x):
 
     icon         29x29 / 58x58     (required in every pass; also shown in Mail)
     logo         160x50 / 320x100  (top-left of the pass; Wallet scales down)
@@ -19,21 +25,16 @@ support, so we only ship what the catalog styles use.
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-OUT_DIR = Path(__file__).resolve().parent.parent / "app" / "assets" / "verticals"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# start, end, accent (RGB) per vertical — mirrors app/b2b_catalog.py palettes
-PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
-    "pilates": ((242, 236, 228), (216, 203, 187), (150, 114, 82)),
-    "gym": ((13, 17, 23), (32, 40, 51), (255, 92, 53)),
-    "wellness": ((250, 246, 243), (232, 219, 212), (176, 126, 110)),
-    "events": ((10, 14, 26), (26, 34, 58), (212, 175, 119)),
-    "loyalty": ((22, 33, 46), (38, 54, 73), (214, 178, 106)),
-    "romantic": ((24, 27, 35), (48, 38, 56), (255, 180, 162)),
-}
+from app.branding import list_themes  # noqa: E402
+
+OUT_DIR = Path(__file__).resolve().parent.parent / "app" / "assets" / "verticals"
 
 
 def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -95,8 +96,11 @@ def make_strip(width: int, height: int, start, end, accent) -> Image.Image:
 
 
 def main() -> None:
-    for vertical, (start, end, accent) in PALETTES.items():
-        target = OUT_DIR / vertical
+    for theme in list_themes():
+        if theme.asset_palette is None or not theme.vertical:
+            continue
+        start, end, accent = theme.asset_palette.start, theme.asset_palette.end, theme.asset_palette.accent
+        target = OUT_DIR / theme.vertical
         target.mkdir(parents=True, exist_ok=True)
         for stale in ("strip.png", "strip@2x.png"):
             (target / stale).unlink(missing_ok=True)
@@ -108,7 +112,7 @@ def main() -> None:
         make_strip(750, 288, start, end, accent).save(target / "strip-store@2x.png", optimize=True)
         make_strip(375, 98, start, end, accent).save(target / "strip-event.png", optimize=True)
         make_strip(750, 196, start, end, accent).save(target / "strip-event@2x.png", optimize=True)
-        print(f"{vertical}: 8 assets -> {target}")
+        print(f"{theme.theme_id}: 8 assets -> {target}")
 
 
 if __name__ == "__main__":

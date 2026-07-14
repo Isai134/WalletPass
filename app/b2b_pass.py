@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from .b2b_catalog import LOCATION_VALUE_MAX, PassProduct, get_product
+from .branding import require_wallet_rgb, resolve_theme
 
 _DATE_FIELD_KEYS = {"event_date", "expires", "member_since", "next_class", "next_appointment"}
 
@@ -90,6 +91,19 @@ def build_b2b_pass_json(
     style_dict["backFields"].append({"key": "serial", "label": "SERIAL NUMBER", "value": item["id"]})
 
     colors = item.get("colors") or {}
+    # colors follow the theme the pass was issued with; for the built-in
+    # themes this resolves to the same values as product.default_colors, so
+    # existing passes keep their exact look
+    theme_colors = resolve_theme(
+        theme_id=item.get("theme_id"), vertical=product.vertical
+    ).colors_for(product.product_id)
+
+    def _color(key: str, default: str) -> str:
+        # the API layer already rejects malformed colors; re-checking here
+        # keeps a bad stored value out of the signed pass.json
+        value = str(colors.get(key) or "").strip()
+        return require_wallet_rgb(value, f"colors.{key}") if value else default
+
     pass_json: dict[str, Any] = {
         "formatVersion": 1,
         "passTypeIdentifier": pass_type_identifier,
@@ -98,9 +112,9 @@ def build_b2b_pass_json(
         "serialNumber": item["id"],
         "description": f"{item.get('tenant_name') or organization_name} {product.display_name}",
         "logoText": item.get("tenant_name") or product.display_name,
-        "backgroundColor": colors.get("background", product.default_colors.background),
-        "foregroundColor": colors.get("foreground", product.default_colors.foreground),
-        "labelColor": colors.get("label", product.default_colors.label),
+        "backgroundColor": _color("background", theme_colors.background),
+        "foregroundColor": _color("foreground", theme_colors.foreground),
+        "labelColor": _color("label", theme_colors.label),
         product.pass_style.value: {bucket: fields_ for bucket, fields_ in style_dict.items() if fields_},
     }
     if product.pass_style.value == "boardingPass":

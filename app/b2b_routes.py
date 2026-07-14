@@ -15,6 +15,7 @@ from .b2b_demo import DEMO_PASSES, demo_gallery_page, demo_pass_item
 from .b2b_models import B2BPassCreate, B2BPassResponse, B2BPassUpdate, TenantCreate, TenantCreateResponse
 from .b2b_pass import validate_product_fields
 from .b2b_preview import b2b_pass_preview
+from .branding import resolve_theme
 from .models import utc_now_iso
 
 logger = logging.getLogger("datepass.b2b")
@@ -150,12 +151,17 @@ def create_pass_for_tenant(tenant: dict, payload: B2BPassCreate) -> dict:
     share_token = secrets.token_urlsafe(18)
     now = utc_now_iso()
     colors = payload.colors.model_dump(exclude_defaults=True) if payload.colors else {}
+    # record the theme the pass is issued with so regeneration and audits
+    # know exactly which visual identity applied at emission time
+    theme = resolve_theme(vertical=product.vertical)
     item = {
         "id": pass_id,
         "kind": "b2b_pass",
         "tenant_id": tenant["id"],
         "tenant_name": tenant["name"],
         "product_id": product.product_id,
+        "theme_id": theme.theme_id,
+        "theme_version": theme.version,
         "fields": payload.fields,
         "terms": payload.terms,
         "colors": {key: value for key, value in colors.items() if value},

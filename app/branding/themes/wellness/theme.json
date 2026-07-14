@@ -1,0 +1,22 @@
+{
+  "theme_id": "wellness",
+  "version": 1,
+  "display_name": "Wellness & Spa",
+  "vertical": "wellness",
+  "colors": {
+    "background": "rgb(250, 246, 243)",
+    "foreground": "rgb(74, 60, 62)",
+    "label": "rgb(142, 96, 80)"
+  },
+  "preview": {
+    "accent": "#c39a8b",
+    "page_glow": "rgba(195, 154, 139, 0.18)",
+    "glyph": "✿",
+    "tagline": "Tu momento de bienestar, a un toque."
+  },
+  "asset_palette": {
+    "start": [250, 246, 243],
+    "end": [232, 219, 212],
+    "accent": [176, 126, 110]
+  }
+}

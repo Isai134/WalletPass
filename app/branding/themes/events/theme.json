@@ -1,0 +1,22 @@
+{
+  "theme_id": "events",
+  "version": 1,
+  "display_name": "Events & Tickets",
+  "vertical": "events",
+  "colors": {
+    "background": "rgb(10, 14, 26)",
+    "foreground": "rgb(255, 255, 255)",
+    "label": "rgb(212, 175, 119)"
+  },
+  "preview": {
+    "accent": "#d4af77",
+    "page_glow": "rgba(212, 175, 119, 0.18)",
+    "glyph": "★",
+    "tagline": "Tu acceso, listo en Apple Wallet."
+  },
+  "asset_palette": {
+    "start": [10, 14, 26],
+    "end": [26, 34, 58],
+    "accent": [212, 175, 119]
+  }
+}
