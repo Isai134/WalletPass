@@ -366,7 +366,11 @@ def pass_detail_view(pass_id: str, request: Request):
             account,
             item,
             summary["display_name"],
-            {"preview_url": summary["preview_url"], "pass_url": summary["pass_url"]},
+            {
+                "preview_url": summary["preview_url"],
+                "pass_url": summary["pass_url"],
+                "google_wallet_url": summary["google_wallet_url"],
+            },
         )
     )
 

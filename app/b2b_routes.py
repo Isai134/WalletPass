@@ -70,6 +70,7 @@ def _b2b_urls(pass_id: str, share_token: str) -> dict[str, str]:
     return {
         "pass_url": f"{base}/b2b/passes/{pass_id}/{share_token}/download",
         "preview_url": f"{base}/b2b/passes/{pass_id}/{share_token}",
+        "google_wallet_url": f"{base}/b2b/passes/{pass_id}/{share_token}/google-wallet",
     }
 
 
@@ -180,6 +181,7 @@ def create_pass_for_tenant(tenant: dict, payload: B2BPassCreate) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     main.repo.set_pass_key(pass_id, pass_key)
+    main.sync_google_wallet(item)
     logger.info("B2B pass created", extra={"pass_id": pass_id, "tenant_id": tenant["id"], "product_id": product.product_id})
     urls = _b2b_urls(pass_id, share_token)
     return {
@@ -250,6 +252,7 @@ def update_b2b_pass(
         raise HTTPException(status_code=404, detail="Pass not found")
     pass_key = main.wallet.generate_and_store(updated)
     main.repo.set_pass_key(pass_id, pass_key)
+    main.sync_google_wallet(updated)
     logger.info("B2B pass updated", extra={"pass_id": pass_id, "tenant_id": tenant["id"]})
     urls = _b2b_urls(pass_id, updated["share_token"])
     return {
@@ -268,7 +271,13 @@ def preview_b2b_pass(pass_id: str, share_token: str):
         product = get_product(item["product_id"])
     except UnknownProductError as exc:
         raise HTTPException(status_code=404, detail="Pass product is no longer available") from exc
-    return b2b_pass_preview(item, product, _b2b_urls(pass_id, share_token)["pass_url"])
+    pass_urls = _b2b_urls(pass_id, share_token)
+    return b2b_pass_preview(
+        item,
+        product,
+        pass_urls["pass_url"],
+        google_wallet_url=pass_urls["google_wallet_url"],
+    )
 
 
 @router.get("/b2b/passes/{pass_id}/{share_token}/download")
@@ -277,3 +286,13 @@ def download_b2b_pass(pass_id: str, share_token: str):
     if not item.get("pass_s3_key"):
         raise HTTPException(status_code=404, detail="Pass not found")
     return RedirectResponse(_main().wallet.create_download_url(item["pass_s3_key"]), status_code=302)
+
+
+@router.get("/b2b/passes/{pass_id}/{share_token}/google-wallet")
+def add_b2b_pass_to_google_wallet(pass_id: str, share_token: str):
+    item = _require_shared_pass(pass_id, share_token)
+    try:
+        return RedirectResponse(_main().google_wallet.create_save_url(item), status_code=302)
+    except Exception as exc:
+        logger.exception("Unable to create Google Wallet link", extra={"pass_id": pass_id})
+        raise HTTPException(status_code=502, detail=f"Unable to create Google Wallet pass: {exc}") from exc

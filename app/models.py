@@ -102,6 +102,7 @@ class InviteResponse(BaseModel):
     accept_url: str
     decline_url: str
     status_url: str
+    google_wallet_url: str = ""
 
 
 class MemoryResponse(BaseModel):
@@ -110,6 +111,7 @@ class MemoryResponse(BaseModel):
     pass_url: str
     status_url: str
     preview_url: str
+    google_wallet_url: str = ""
 
 
 class DatePassCreateResponse(BaseModel):
@@ -120,6 +122,7 @@ class DatePassCreateResponse(BaseModel):
     manage_url: str
     pass_url: str
     checkout_url: str | None = None
+    google_wallet_url: str = ""
 
 
 class DatePassCompletedResponse(BaseModel):
@@ -128,6 +131,7 @@ class DatePassCompletedResponse(BaseModel):
     pass_url: str
     completed_url: str
     share_image_url: str
+    google_wallet_url: str = ""
 
 
 class RespondBody(BaseModel):

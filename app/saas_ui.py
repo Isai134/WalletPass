@@ -337,9 +337,10 @@ def pass_detail_page(account: dict, item: dict, product_name: str, urls: dict) -
     </section>
     <section class="card">
       <h2>Compartir y Wallet</h2>
-      <p class="hint">Comparte el link con tu cliente: desde su iPhone puede ver el pase y agregarlo a Apple Wallet.</p>
+      <p class="hint">Comparte el link con tu cliente para agregar el pase a Apple Wallet o Google Wallet.</p>
       <div class="actions">
         <a class="btn" href="{_safe(urls["pass_url"])}">Descargar para Apple Wallet (.pkpass)</a>
+        <a class="btn" href="{_safe(urls["google_wallet_url"])}">Agregar a Google Wallet</a>
         <a class="btn ghost" href="{_safe(urls["preview_url"])}">Abrir vista previa / compartir</a>
         <button class="btn ghost" id="copy-link" type="button">Copiar link para el cliente</button>
         <a class="btn ghost" href="/passes">Volver a mis pases</a>

@@ -106,6 +106,7 @@ class B2BPassResponse(BaseModel):
     serial_number: str
     pass_url: str
     preview_url: str
+    google_wallet_url: str = ""
 
 
 class B2BPassUpdate(BaseModel):

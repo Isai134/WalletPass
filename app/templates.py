@@ -189,7 +189,7 @@ form.addEventListener("submit", async (event) => {
 </html>"""
 
 
-def memory_preview(memory: dict, photo_url: str, pass_url: str) -> str:
+def memory_preview(memory: dict, photo_url: str, pass_url: str, google_wallet_url: str = "") -> str:
     title = html.escape(memory.get("title", "DatePass Memory"))
     partner = html.escape(memory.get("partner_name", ""))
     place = html.escape(memory.get("place", ""))
@@ -199,6 +199,7 @@ def memory_preview(memory: dict, photo_url: str, pass_url: str) -> str:
     memory_id = html.escape(memory["id"])
     safe_photo_url = html.escape(photo_url)
     safe_pass_url = html.escape(pass_url)
+    safe_google_wallet_url = html.escape(google_wallet_url)
     payload = json.dumps({"passUrl": pass_url})
     return f"""<!doctype html>
 <html lang="en">
@@ -237,6 +238,7 @@ a.secondary,button {{ background:rgba(255,255,255,.09); color:#fff; border:1px s
     <p class="id">ID: {memory_id}</p>
     <div class="actions">
       <a class="primary" href="{safe_pass_url}">Add to Apple Wallet</a>
+      <a class="primary" href="{safe_google_wallet_url}">Add to Google Wallet</a>
       <a class="secondary" href="{safe_pass_url}">Download .pkpass</a>
       <button id="copy" type="button">Copy pass link</button>
     </div>
@@ -257,7 +259,15 @@ def _safe(value: object) -> str:
     return html.escape(str(value or ""))
 
 
-def datepass_public_page(datepass: dict, template: dict, action_url: str, pass_url: str, complete_url: str, dynamic_ready: bool) -> str:
+def datepass_public_page(
+    datepass: dict,
+    template: dict,
+    action_url: str,
+    pass_url: str,
+    google_wallet_url: str,
+    complete_url: str,
+    dynamic_ready: bool,
+) -> str:
     status = datepass.get("status", "")
     status_label = {
         "pending_payment": "Pago pendiente",
@@ -348,7 +358,11 @@ textarea {{ min-height:84px; resize:vertical; }}
       <span>{_safe(datepass.get("place"))}</span>
       <span class="chip">{_safe(status_label)}</span>
     </div>
-    <div class="actions">{action_forms}<a class="secondary link" href="{_safe(pass_url)}">Agregar a Wallet</a></div>
+    <div class="actions">
+      {action_forms}
+      <a class="secondary link" href="{_safe(pass_url)}">Agregar a Apple Wallet</a>
+      <a class="secondary link" href="{_safe(google_wallet_url)}">Agregar a Google Wallet</a>
+    </div>
   </section>
   {dynamic}
 </main>
@@ -356,7 +370,16 @@ textarea {{ min-height:84px; resize:vertical; }}
 </html>"""
 
 
-def creator_status_page(datepass: dict, template: dict, public_url: str, pass_url: str, checkout_url: str | None, complete_url: str, completed_url: str | None) -> str:
+def creator_status_page(
+    datepass: dict,
+    template: dict,
+    public_url: str,
+    pass_url: str,
+    google_wallet_url: str,
+    checkout_url: str | None,
+    complete_url: str,
+    completed_url: str | None,
+) -> str:
     status = datepass.get("status", "")
     change = datepass.get("change_request") or {}
     change_block = ""
@@ -410,6 +433,7 @@ a,button {{ display:block; width:100%; border:0; border-radius:16px; padding:14p
       <a class="primary" href="{_safe(public_url)}">Abrir link publico</a>
       <button id="copy" type="button">Copiar link</button>
       <a class="secondary" href="{_safe(pass_url)}">Wallet pass</a>
+      <a class="secondary" href="{_safe(google_wallet_url)}">Google Wallet pass</a>
       {completed_block}
     </div>
   </section>
@@ -497,7 +521,13 @@ button {{ width:100%; border:0; border-radius:16px; padding:15px; background:#ff
 </html>"""
 
 
-def completed_preview(datepass: dict, photo_urls: list[str], pass_url: str, share_image_url: str) -> str:
+def completed_preview(
+    datepass: dict,
+    photo_urls: list[str],
+    pass_url: str,
+    google_wallet_url: str,
+    share_image_url: str,
+) -> str:
     photos = "\n".join(f'<img src="{_safe(url)}" alt="DatePass photo" />' for url in photo_urls)
     payload = json.dumps({"shareImageUrl": share_image_url, "title": datepass.get("completed_title", "DatePass Completed")})
     return f"""<!doctype html>
@@ -530,6 +560,7 @@ a,button {{ display:block; width:100%; border:0; border-radius:16px; padding:14p
     <p>{_safe(datepass.get("completed_message"))}</p>
     <div class="actions">
       <a class="primary" href="{_safe(pass_url)}">Agregar a Wallet</a>
+      <a class="primary" href="{_safe(google_wallet_url)}">Agregar a Google Wallet</a>
       <a class="secondary" href="{_safe(share_image_url)}">Descargar imagen</a>
       <button id="share" type="button">Compartir</button>
     </div>

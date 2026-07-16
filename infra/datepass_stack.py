@@ -52,6 +52,11 @@ class DatePassStack(Stack):
             secret_name="datepass/apple-wallet",
             description="Apple Wallet certificates, identifiers and DatePass creator API key",
         )
+        google_wallet_secret = secretsmanager.Secret.from_secret_name_v2(
+            self,
+            "GoogleWalletSecret",
+            "datepass/google-wallet",
+        )
 
         event_bus = events.EventBus(self, "InvitationEvents", event_bus_name="DatePassEvents")
 
@@ -66,6 +71,14 @@ class DatePassStack(Stack):
                 "TABLE_NAME": table.table_name,
                 "BUCKET_NAME": bucket.bucket_name,
                 "WALLET_SECRET_ARN": wallet_secret.secret_arn,
+                # Imported-by-name secrets expose only a partial ARN. Passing
+                # the stable secret name avoids ambiguous partial-ARN lookup.
+                "GOOGLE_WALLET_SECRET_ARN": google_wallet_secret.secret_name,
+                "GOOGLE_WALLET_ISSUER_ID": os.getenv("DATEPASS_GOOGLE_WALLET_ISSUER_ID", "3388000000023156382"),
+                "GOOGLE_WALLET_CLASS_ID": os.getenv(
+                    "DATEPASS_GOOGLE_WALLET_CLASS_ID",
+                    "3388000000023156382.3388000000023156382.solertia_generic_v2",
+                ),
                 "PRESIGNED_URL_TTL_SECONDS": "900",
                 "EVENT_BUS_NAME": event_bus.event_bus_name,
                 "CORS_ALLOW_ORIGINS": os.getenv("DATEPASS_CORS_ALLOW_ORIGINS", ""),
@@ -74,6 +87,7 @@ class DatePassStack(Stack):
         table.grant_read_write_data(fn)
         bucket.grant_read_write(fn)
         wallet_secret.grant_read(fn)
+        google_wallet_secret.grant_read(fn)
         event_bus.grant_put_events_to(fn)
         fn.add_to_role_policy(iam.PolicyStatement(actions=["s3:GetObject"], resources=[bucket.arn_for_objects("passes/*")]))
 
@@ -124,6 +138,7 @@ class DatePassStack(Stack):
             CfnOutput(self, "PublicUrl", value=api.url)
 
         CfnOutput(self, "WalletSecretArn", value=wallet_secret.secret_arn)
+        CfnOutput(self, "GoogleWalletSecretArn", value=google_wallet_secret.secret_arn)
         CfnOutput(self, "PassBucketName", value=bucket.bucket_name)
         CfnOutput(self, "TableName", value=table.table_name)
         CfnOutput(self, "EventBusName", value=event_bus.event_bus_name)
