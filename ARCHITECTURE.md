@@ -20,8 +20,9 @@ legacy romantic templates. `app/branding/` makes a versioned theme folder the
 single source of truth, validated at load time (strict schema, PassKit pixel
 sizes) so a broken theme stops a deploy instead of a customer download. The
 engine knows nothing about PassKit: Apple Wallet consumes themes through
-`app/branding/adapters/apple_wallet.py`, which keeps the door open for a
-Google Wallet adapter without reworking the engine. Manifest hashing and
+`app/branding/adapters/apple_wallet.py`. Google Wallet objects are built and
+synchronized independently in `app/google_wallet.py`, without changing the
+Apple bundle contract. Manifest hashing and
 PKCS#7 signing stay in `app/wallet_pass.py`, untouched by theming. Issued B2B
 passes record `theme_id`/`theme_version` for auditability; regeneration uses
 the stored theme id at the currently deployed version.

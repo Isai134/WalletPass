@@ -94,7 +94,13 @@ def _row(blocks: list[str]) -> str:
     return f'<div class="row">{"".join(blocks)}</div>' if blocks else ""
 
 
-def b2b_pass_preview(item: dict, product: PassProduct, pass_url: str = "", demo: bool = False) -> str:
+def b2b_pass_preview(
+    item: dict,
+    product: PassProduct,
+    pass_url: str = "",
+    demo: bool = False,
+    google_wallet_url: str = "",
+) -> str:
     theme = get_theme(product.vertical)
     colors = item.get("colors") or {}
     background = _color(colors.get("background", ""), product.default_colors.background)
@@ -153,7 +159,8 @@ def b2b_pass_preview(item: dict, product: PassProduct, pass_url: str = "", demo:
     else:
         cta = (
             f'<a class="cta" href="{_safe(pass_url)}">Agregar a Apple Wallet</a>'
-            '<p class="cta-note">Ábrelo desde tu iPhone para agregarlo a Apple Wallet.</p>'
+            f'<a class="cta google" href="{_safe(google_wallet_url)}">Agregar a Google Wallet</a>'
+            '<p class="cta-note">Disponible para Apple Wallet en iPhone y Google Wallet en Android.</p>'
         )
 
     return f"""<!doctype html>

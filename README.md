@@ -1,6 +1,6 @@
 # DatePass
 
-DatePass creates signed Apple Wallet passes for romantic moments. Version 1 shipped as a geeky invitation boarding pass; the current product direction is a mobile web workflow: create a DatePass, share a private response link, collect the answer, unlock a day-of-date dynamic and generate a DatePass Completed with photos.
+DatePass creates passes for Apple Wallet and Google Wallet. Version 1 shipped as a geeky Apple boarding pass; the current product supports a mobile web workflow plus multi-tenant business passes on both wallet platforms.
 
 ## Architecture
 
@@ -13,6 +13,8 @@ AWS Lambda container (Python 3.12 + FastAPI + Mangum)
       |--- DynamoDB: DatePassInvitations
       |--- S3 private bucket: passes/{id}/datepass.pkpass
       |--- Secrets Manager: datepass/apple-wallet
+      |--- Secrets Manager: datepass/google-wallet
+      |--- Google Wallet REST API: GenericObject create/update
       |--- EventBridge: DatePassEvents
       `--- CloudWatch Logs
 ```
@@ -50,6 +52,7 @@ The stable shareable URL is `/pass/{id}`. It redirects to a short-lived S3 presi
 | `POST` | `/memories` | Create a commemorative memory pass from `multipart/form-data` |
 | `GET` | `/memories/{id}/preview` | Render the created memory and Wallet actions |
 | `GET` | `/pass/{id}` | Redirect to a short-lived `.pkpass` download URL |
+| `GET` | `/google-wallet/{id}` | Create/update a Google Wallet object and redirect to its signed save URL |
 | `GET` | `/accept/{id}` | Render a confirmation screen |
 | `GET` | `/decline/{id}` | Render a rejection screen |
 | `POST` | `/api/respond/{id}` | Record accept/decline, regenerate pass and overwrite S3 object |
@@ -69,12 +72,19 @@ DatePass also works as a multi-tenant Wallet-pass platform for pilates studios, 
 | `POST` | `/api/b2b/passes/{id}/update` | `X-Tenant-Id` + `X-Tenant-Key` | Merge field updates (e.g. decrement remaining classes) and regenerate the `.pkpass` |
 | `GET` | `/b2b/passes/{id}/{share_token}` | share token in URL | Approximate mobile preview with an "Add to Apple Wallet" action |
 | `GET` | `/b2b/passes/{id}/{share_token}/download` | share token in URL | Redirect to a short-lived `.pkpass` download URL |
+| `GET` | `/b2b/passes/{id}/{share_token}/google-wallet` | share token in URL | Create/update a Google Wallet object and redirect to its signed save URL |
 
 B2B items are not reachable through the legacy routes: `/pass/{id}`, `/status/{id}` and `/api/respond/{id}` return 404 for `b2b_pass` and `tenant` items, so possession of a pass id (printed in the QR/serial) is never enough to download or mutate a business pass.
 
 Products: `datepass_invitation` (boardingPass), `datepass_completed` (eventTicket), `pilates_membership`, `pilates_class_pack`, `gym_membership`, `wellness_package`, `loyalty_card` (storeCard), `gym_day_pass`, `event_ticket` (eventTicket) and `coupon` (coupon). Each product defines its field schema, default colors and default terms in `app/b2b_catalog.py`; unknown products or missing required fields return `422`.
 
-Browser previews are intentionally approximate: Apple Wallet controls the final pass rendering on iOS, and the preview page states this.
+Browser previews are intentionally approximate: Apple Wallet and Google Wallet control final rendering on their respective devices.
+
+### Google Wallet configuration
+
+The CDK stack references the existing Secrets Manager secret `datepass/google-wallet`. Store the complete Google service-account JSON as the secret value. The service account must have Developer access in the Google Pay & Wallet Console, and the Google Wallet API must be enabled in its Cloud project.
+
+The deployed Lambda receives `GOOGLE_WALLET_SECRET_ARN`, `GOOGLE_WALLET_ISSUER_ID`, and `GOOGLE_WALLET_CLASS_ID`. Google passes are represented by `GenericObject`s, updated through the REST API, and issued with RS256-signed save JWTs. Public artwork is served by `/assets/google-wallet/logo.png`; no public S3 access is required.
 
 ### Visual themes and assets per vertical
 
